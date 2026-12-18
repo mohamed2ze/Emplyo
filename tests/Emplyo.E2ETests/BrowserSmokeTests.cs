@@ -148,6 +148,24 @@ public class BrowserSmokeTests
     }
 
     [Fact]
+    public async Task Employee_directory_photos_load_through_the_authorized_photo_action()
+    {
+        await using var context = await _fixture.Browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await LoginAsync(page, "hr@emplyo.local", EmplyoE2EFixture.SeedPassword);
+
+        await page.GotoAsync($"{_fixture.BaseUrl}/Employees");
+        var photo = page.Locator("table.data-table img").First;
+        await photo.WaitForAsync();
+        var src = await photo.GetAttributeAsync("src");
+
+        Assert.NotNull(src);
+        Assert.Contains("/Employees/Photo/", src);
+        Assert.DoesNotContain("img/employees", src);
+        Assert.True(await photo.EvaluateAsync<bool>("img => img.complete && img.naturalWidth > 0"));
+    }
+
+    [Fact]
     public async Task Key_pages_have_basic_accessibility_structure()
     {
         await using var context = await _fixture.Browser.NewContextAsync();

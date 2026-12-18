@@ -361,9 +361,9 @@ Summary of the verified build/test state:
 
 - `dotnet build` (Debug and Release) — **succeeded, 0 warnings, 0 errors**.
 - `dotnet test tests/Emplyo.UnitTests` — **239 passed**.
-- `dotnet test tests/Emplyo.IntegrationTests` — **93 passed** (real SQL Server).
-- `dotnet test tests/Emplyo.E2ETests` — **9 passed** (real Chromium).
-- Combined unit + integration coverage (union) — **59.59% lines, 68.50% branches** (enforced by `./scripts/coverage.sh`).
+- `dotnet test tests/Emplyo.IntegrationTests` — **95 passed** (real SQL Server).
+- `dotnet test tests/Emplyo.E2ETests` — **10 passed** (real Chromium).
+- Combined unit + integration coverage (union) — **60.33% lines, 70.04% branches** (enforced by `./scripts/coverage.sh`).
 - `dotnet list Emplyo.sln package --vulnerable --include-transitive` — no vulnerable packages reported.
 - Manual HTTP checks: login/logout, role-based access enforcement, employee
   creation, duplicate rejection, attendance clock in/out, leave submission and

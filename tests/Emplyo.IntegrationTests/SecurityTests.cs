@@ -218,6 +218,50 @@ public class SecurityTests
     }
 
     [Fact]
+    public async Task An_anonymous_user_cannot_read_an_employee_photo()
+    {
+        var employeeId = await TestData.EmployeeIdByNumberAsync(_factory, "EMP-0004");
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        var response = await client.GetAsync($"/Employees/Photo/{employeeId}");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Contains("/Account/Login", response.Headers.Location!.ToString());
+    }
+
+    [Fact]
+    public async Task Seeded_demo_photos_are_served_through_the_authorized_photo_action()
+    {
+        var employeeId = await TestData.EmployeeIdByNumberAsync(_factory, "EMP-0004");
+        string? originalPhoto;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var employees = scope.ServiceProvider.GetRequiredService<IEmployeeService>();
+            originalPhoto = (await employees.GetByIdAsync(employeeId))?.ProfilePhotoPath;
+            await employees.UpdatePhotoAsync(employeeId, "img/employees/EMP-0004.jpeg");
+        }
+
+        try
+        {
+            var hr = await SignedInAsync("hr@emplyo.local", EmplyoWebAppFactory.EmployeePassword);
+
+            var photo = await hr.GetAsync($"/Employees/Photo/{employeeId}");
+            Assert.Equal(HttpStatusCode.OK, photo.StatusCode);
+            Assert.Equal("image/jpeg", photo.Content.Headers.ContentType!.MediaType);
+
+            var index = await hr.GetStringAsync("/Employees?Search=EMP-0004");
+            Assert.Contains($"/Employees/Photo/{employeeId}", index);
+            Assert.DoesNotContain("img/employees/EMP-0004.jpeg", index);
+        }
+        finally
+        {
+            using var scope = _factory.Services.CreateScope();
+            var employees = scope.ServiceProvider.GetRequiredService<IEmployeeService>();
+            await employees.UpdatePhotoAsync(employeeId, originalPhoto);
+        }
+    }
+
+    [Fact]
     public async Task Repeated_login_posts_are_rate_limited()
     {
         using var factory = new EmplyoWebAppFactory { AuthRateLimitPerMinute = 2 };

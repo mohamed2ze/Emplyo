@@ -101,7 +101,7 @@
                                         <span class="avatar">
                                             @if (!string.IsNullOrEmpty(e.ProfilePhotoPath))
                                             {
-                                                <img src="@e.ProfilePhotoPath" alt="" />
+                                                <img src="@Url.Action("Photo", new { id = e.Id })" alt="" />
                                             }
                                             else
                                             {

@@ -128,9 +128,9 @@ container on `localhost:1433`):
 | `dotnet build` | Succeeded — 0 warnings, 0 errors |
 | `dotnet build -c Release` | Succeeded — 0 warnings, 0 errors |
 | `dotnet test tests/Emplyo.UnitTests` | **239 passed**, 0 failed |
-| `dotnet test tests/Emplyo.IntegrationTests` | **90 passed**, 0 failed |
-| `dotnet test tests/Emplyo.E2ETests` | **7 passed**, 0 failed |
-| Coverage gate (unit + integration, union) | 59.59% lines, 68.50% branches |
+| `dotnet test tests/Emplyo.IntegrationTests` | **95 passed**, 0 failed |
+| `dotnet test tests/Emplyo.E2ETests` | **10 passed**, 0 failed |
+| Coverage gate (unit + integration, union) | 60.33% lines, 70.04% branches |
 | `dotnet list Emplyo.sln package --vulnerable --include-transitive` | No vulnerable packages reported |
 | `InitialCreate` migration applied to SQL Server | Succeeded |
 | `seed-dev-data` | Departments, positions, employees, leave types, holidays, attendance, announcements, demo users |

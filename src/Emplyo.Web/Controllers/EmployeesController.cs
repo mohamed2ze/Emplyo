@@ -24,6 +24,7 @@ public class EmployeesController : Controller
     private readonly IDocumentService _documents;
     private readonly IFileStorageService _storage;
     private readonly ICurrentUserService _currentUser;
+    private readonly IWebHostEnvironment _environment;
 
     public EmployeesController(
         IEmployeeService employees,
@@ -33,7 +34,8 @@ public class EmployeesController : Controller
         ILeaveService leave,
         IDocumentService documents,
         IFileStorageService storage,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IWebHostEnvironment environment)
     {
         _employees = employees;
         _departments = departments;
@@ -43,6 +45,7 @@ public class EmployeesController : Controller
         _documents = documents;
         _storage = storage;
         _currentUser = currentUser;
+        _environment = environment;
     }
 
     [Authorize(Policy = Policies.HrOrAdmin)]
@@ -200,13 +203,12 @@ public class EmployeesController : Controller
     }
 
     [HttpGet]
-    [AllowAnonymous]
     public async Task<IActionResult> Photo(int id, CancellationToken ct)
     {
         var employee = await _employees.GetByIdAsync(id, ct);
         if (employee is null) return NotFound();
-        if (employee?.ProfilePhotoPath is null) return NotFound();
-        if (!_storage.Exists(employee.ProfilePhotoPath)) return NotFound();
+        if (!CanViewEmployee(employee)) return Forbid();
+        if (string.IsNullOrEmpty(employee.ProfilePhotoPath)) return NotFound();
 
         var contentType = Path.GetExtension(employee.ProfilePhotoPath).ToLowerInvariant() switch
         {
@@ -215,7 +217,41 @@ public class EmployeesController : Controller
             _ => "image/jpeg"
         };
 
+        // Seeded demo employees reference committed artwork inside wwwroot. Uploaded
+        // photos are stored privately via IFileStorageService. Both paths are served
+        // through this authorized action instead of exposing a raw path to the browser.
+        if (TryOpenSeededPhoto(employee.ProfilePhotoPath, out var seededPath))
+        {
+            return PhysicalFile(seededPath, contentType);
+        }
+
+        if (!_storage.Exists(employee.ProfilePhotoPath)) return NotFound();
         return File(_storage.OpenRead(employee.ProfilePhotoPath), contentType);
+    }
+
+    private bool TryOpenSeededPhoto(string photoPath, out string fullPath)
+    {
+        fullPath = string.Empty;
+        const string prefix = "img/employees/";
+        if (!photoPath.StartsWith(prefix, StringComparison.Ordinal)) return false;
+
+        var fileName = Path.GetFileName(photoPath);
+        if (string.IsNullOrEmpty(fileName) || !string.Equals(photoPath, prefix + fileName, StringComparison.Ordinal))
+            return false;
+
+        var webRoot = _environment.WebRootPath;
+        if (string.IsNullOrEmpty(webRoot)) return false;
+
+        var directory = Path.GetFullPath(Path.Combine(webRoot, "img", "employees"));
+        var candidate = Path.GetFullPath(Path.Combine(directory, fileName));
+        if (!candidate.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || !System.IO.File.Exists(candidate))
+        {
+            return false;
+        }
+
+        fullPath = candidate;
+        return true;
     }
 
     private bool IsStaff => User.IsInRole(Roles.Administrator) || User.IsInRole(Roles.HrManager);

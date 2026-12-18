@@ -271,7 +271,7 @@ public class DatabaseInitializer
         foreach (var (number, path) in photoPaths)
         {
             var employee = await _db.Employees.FirstOrDefaultAsync(e => e.EmployeeNumber == number, ct);
-            if (employee is not null)
+            if (employee is not null && string.IsNullOrWhiteSpace(employee.ProfilePhotoPath))
                 employee.ProfilePhotoPath = path;
         }
 
