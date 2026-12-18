@@ -46,6 +46,7 @@ Pure C# — no EF Core, no ASP.NET Core references.
 | `Entities/` | One file per entity (`Employee`, `LeaveRequest`, …) |
 | `Enums/` | All enumerations (`Enums.cs`) |
 | `ValueObjects/` | `WorkingDayCalculator`, `EmploymentStatusPolicy` |
+| `Authorization/` | `AppRoles` — canonical role names shared across layers |
 | `Exceptions/` | `DomainException` hierarchy (`BusinessRule`, `Conflict`, `NotFound`, `Forbidden`) |
 
 ### `src/Emplyo.Application`
@@ -93,8 +94,8 @@ The composition root and presentation layer.
 | `Controllers/` | One controller per feature area (thin; delegate to Application services) |
 | `Views/` | `Views/<Controller>/<Action>.cshtml` + `Views/Shared/` partials/layouts |
 | `ViewModels/` | Strongly typed form/view models for complex pages (entities are never bound directly) |
-| `Services/` | HTTP-specific services: `CurrentUserService`, `TimeZoneProvider`, `Csv`, `Ui`, `ImageUploads`, `CliCommands`, `DemoAccountCatalog`, `ApplicationUserClaimsPrincipalFactory` |
-| `Authorization/` | `Roles` and `Policies` constants |
+| `Services/` | HTTP-specific services: `CurrentUserService`, `EmployeePhotoService`, `TimeZoneProvider`, `Csv`, `Ui`, `ImageUploads`, `CliCommands`, `DemoAccountCatalog`, `ApplicationUserClaimsPrincipalFactory` |
+| `Authorization/` | `Roles` (re-exporting `AppRoles`) and `Policies` constants |
 | `Security/` | Security-headers middleware (CSP, nosniff, framing, cache/referrer policy) |
 | `Filters/` | `DomainExceptionFilter` (domain exceptions → friendly responses) |
 | `HealthChecks/` | `DatabaseHealthCheck` (`GET /health`) |
@@ -144,7 +145,10 @@ operations at startup. See [ARCHITECTURE.md](ARCHITECTURE.md).
   icon source). Not part of the build.
 - `src/Emplyo.Web/wwwroot/img/` — optimized runtime copies of the branding
   (e.g. 512×512 icon). Used by the application. `wwwroot/img/illustrations/`
-  holds the transparent vector-style login, 404 and 500 illustrations.
+  holds the transparent vector-style login, error, and empty-state illustrations.
+- `src/Emplyo.Web/Resources/EmployeePhotos/` — downscaled seeded demo employee
+  photos embedded as assembly resources. They are not in `wwwroot` and are served
+  only through the authorized `/Employees/Photo/{id}` action.
 - `src/Emplyo.Web/wwwroot/lib/` — **vendored, intentionally committed**
   frontend libraries (Bootstrap, Bootstrap Icons, jQuery + validation, Chart.js,
   self-hosted Inter font). Never edit by hand; update by replacing the vendored
@@ -170,5 +174,6 @@ operations at startup. See [ARCHITECTURE.md](ARCHITECTURE.md).
   (`EmployeesController`, `LeaveController` — uncountable nouns stay singular).
 - Views: match the controller name and action exactly.
 - Tests: `<Subject>Tests.cs`; integration test classes describe workflows.
-- Constants for roles/policies live in `src/Emplyo.Web/Authorization/` — never
-  hardcode role strings elsewhere.
+- Canonical role constants live in `src/Emplyo.Domain/Authorization/AppRoles.cs`;
+  `src/Emplyo.Web/Authorization/Roles.cs` re-exports them for policies and views,
+  and `Policies.cs` holds policy names — never hardcode role strings elsewhere.

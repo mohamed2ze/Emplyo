@@ -104,8 +104,8 @@ are missing, so deployment or automation jobs fail visibly instead of silently.
   and drive Chromium through Playwright. The fixture migrates and seeds a dedicated
   **`Emplyo_E2E`** database derived from the configured test connection, then covers
   login, personal navigation, access-denied behavior, CSV download, settings access,
-  leave submission/cancellation, and basic accessibility structure. Install the
-  Chromium browser once with the command in the table above.
+  leave submission/cancellation, empty-state illustrations, and basic accessibility
+  structure. Install the Chromium browser once with the command in the table above.
 - **Coverage** uses the existing `coverlet.collector` package and emits Cobertura
   reports; `scripts/coverage.sh` merges the unit and integration reports and
   enforces the ratchet (defaults: 57% lines, 63% branches; override with
@@ -121,16 +121,18 @@ are missing, so deployment or automation jobs fail visibly instead of silently.
 ## Verification log
 
 Verification performed during development (Ubuntu, .NET 10.0.112, SQL Server 2025
-container on `localhost:1433`):
+container on `localhost:1433`). Exact test counts and coverage percentages change
+as tests are added, so they are intentionally not hardcoded here; the test output
+and CI job are the source of truth.
 
 | Check | Result |
 | --- | --- |
 | `dotnet build` | Succeeded — 0 warnings, 0 errors |
 | `dotnet build -c Release` | Succeeded — 0 warnings, 0 errors |
-| `dotnet test tests/Emplyo.UnitTests` | **239 passed**, 0 failed |
-| `dotnet test tests/Emplyo.IntegrationTests` | **95 passed**, 0 failed |
-| `dotnet test tests/Emplyo.E2ETests` | **10 passed**, 0 failed |
-| Coverage gate (unit + integration, union) | 60.33% lines, 70.04% branches |
+| `dotnet test tests/Emplyo.UnitTests` | Succeeded |
+| `dotnet test tests/Emplyo.IntegrationTests` | Succeeded |
+| `dotnet test tests/Emplyo.E2ETests` | Succeeded |
+| Coverage gate (unit + integration, union) | Passed (thresholds in `scripts/coverage.sh`) |
 | `dotnet list Emplyo.sln package --vulnerable --include-transitive` | No vulnerable packages reported |
 | `InitialCreate` migration applied to SQL Server | Succeeded |
 | `seed-dev-data` | Departments, positions, employees, leave types, holidays, attendance, announcements, demo users |

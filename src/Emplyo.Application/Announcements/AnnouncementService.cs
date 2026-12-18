@@ -1,5 +1,6 @@
 using Emplyo.Application.Common.Interfaces;
 using Emplyo.Application.Common.Models;
+using Emplyo.Domain.Authorization;
 using Emplyo.Domain.Entities;
 using Emplyo.Domain.Enums;
 using Emplyo.Domain.Exceptions;
@@ -63,8 +64,8 @@ public class AnnouncementService : IAnnouncementService
             .Where(a => a.PublishAtUtc == null || a.PublishAtUtc <= now)
             .Where(a => a.ExpiresAtUtc == null || a.ExpiresAtUtc >= now);
 
-        var isAdmin = roles.Contains("Administrator");
-        var isHr = roles.Contains("HRManager");
+        var isAdmin = roles.Contains(AppRoles.Administrator);
+        var isHr = roles.Contains(AppRoles.HrManager);
 
         query = query.Where(a =>
             a.Audience == AnnouncementAudience.Everyone ||

@@ -42,7 +42,7 @@ from previous runs.
 - No business logic in controllers or views; controllers stay thin.
 - Never add automatic migrations or destructive database operations to startup — database changes go through explicit EF migrations + the `migrate` command.
 - Never bind entities directly in forms — use DTOs/view models.
-- Roles/policies are constants in `src/Emplyo.Web/Authorization/` — never hardcode role strings.
+- Role constants live in `src/Emplyo.Domain/Authorization/AppRoles.cs` (re-exported by `src/Emplyo.Web/Authorization/Roles.cs`); policies live in `src/Emplyo.Web/Authorization/Policies.cs` — never hardcode role strings.
 - Authorization is enforced server-side (policies + resource-based checks); navigation visibility is never the only control.
 - Secrets live in User Secrets or environment variables — never in source control.
 

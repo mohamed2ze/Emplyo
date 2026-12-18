@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Emplyo.Application.Common.Models;
+using Emplyo.Domain.Authorization;
 
 namespace Emplyo.Application.Users;
 
@@ -29,7 +30,7 @@ public class CreateUserDto
     public string Password { get; set; } = string.Empty;
 
     [Required]
-    public string Role { get; set; } = "Employee";
+    public string Role { get; set; } = AppRoles.Employee;
 
     [Display(Name = "Link employee")]
     public int? EmployeeId { get; set; }
@@ -38,7 +39,7 @@ public class CreateUserDto
 public class EditUserDto
 {
     [Required]
-    public string Role { get; set; } = "Employee";
+    public string Role { get; set; } = AppRoles.Employee;
 
     [Display(Name = "Link employee")]
     public int? EmployeeId { get; set; }

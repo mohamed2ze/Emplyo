@@ -182,10 +182,12 @@ EMPLYO_DEV_PASSWORD='Emplyo!Dev2026' \
 ## 6. Tests you can mention
 
 ```bash
-dotnet test tests/Emplyo.UnitTests         # 239 business-rule tests
-dotnet test tests/Emplyo.IntegrationTests  # 95 HTTP + SQL Server tests
-dotnet test tests/Emplyo.E2ETests          # 10 browser smoke tests
+dotnet test tests/Emplyo.UnitTests         # business-rule tests
+dotnet test tests/Emplyo.IntegrationTests  # HTTP + SQL Server tests
+dotnet test tests/Emplyo.E2ETests          # browser smoke tests
 ```
+
+Exact totals are reported by each run and by CI rather than duplicated here.
 
 See [`../README.md`](../README.md) and the other documents in `docs/` for setup,
 architecture, database, security, and deployment details.

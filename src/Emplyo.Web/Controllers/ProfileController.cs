@@ -54,17 +54,17 @@ public class ProfileController : Controller
     private readonly ICurrentUserService _currentUser;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
-    private readonly IFileStorageService _storage;
+    private readonly EmployeePhotoService _photos;
 
     public ProfileController(IEmployeeService employees, ICurrentUserService currentUser,
         UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager,
-        IFileStorageService storage)
+        EmployeePhotoService photos)
     {
         _employees = employees;
         _currentUser = currentUser;
         _userManager = userManager;
         _signInManager = signInManager;
-        _storage = storage;
+        _photos = photos;
     }
 
     public async Task<IActionResult> Index(CancellationToken ct)
@@ -150,16 +150,13 @@ public class ProfileController : Controller
         var employeeId = _currentUser.EmployeeId;
         if (!employeeId.HasValue) return View("~/Views/Home/NoEmployee.cshtml");
 
-        var validationError = await ImageUploads.ValidateAsync(photo, ct);
+        var validationError = await _photos.UploadAsync(employeeId.Value, photo, ct);
         if (validationError is not null)
         {
             TempData["Error"] = validationError;
             return RedirectToAction(nameof(Index));
         }
 
-        await using var stream = photo!.OpenReadStream();
-        var stored = await _storage.SaveAsync(stream, photo.FileName, ct);
-        await _employees.UpdatePhotoAsync(employeeId.Value, stored, ct);
         TempData["Success"] = "Profile photo updated.";
         return RedirectToAction(nameof(Index));
     }

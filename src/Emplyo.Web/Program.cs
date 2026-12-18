@@ -130,9 +130,9 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy(Policies.Administrator, p => p.RequireRole("Administrator"));
-    options.AddPolicy(Policies.HrManager, p => p.RequireRole("HRManager"));
-    options.AddPolicy(Policies.HrOrAdmin, p => p.RequireRole("HRManager", "Administrator"));
+    options.AddPolicy(Policies.Administrator, p => p.RequireRole(Roles.Administrator));
+    options.AddPolicy(Policies.HrManager, p => p.RequireRole(Roles.HrManager));
+    options.AddPolicy(Policies.HrOrAdmin, p => p.RequireRole(Roles.HrManager, Roles.Administrator));
     options.AddPolicy(Policies.Authenticated, p => p.RequireAuthenticatedUser());
 });
 
@@ -144,6 +144,7 @@ builder.Services.AddControllersWithViews(options =>
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddScoped<EmployeePhotoService>();
 builder.Services.AddSingleton<TimeZoneProvider>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 

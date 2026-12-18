@@ -2,8 +2,8 @@
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     string Active(string c) => string.Equals(controller, c, StringComparison.OrdinalIgnoreCase) ? "active" : "";
     string Current(string c) => string.Equals(controller, c, StringComparison.OrdinalIgnoreCase) ? "page" : "false";
-    var isAdmin = User.IsInRole("Administrator");
-    var isHr = User.IsInRole("HRManager");
+    var isAdmin = User.IsInRole(Roles.Administrator);
+    var isHr = User.IsInRole(Roles.HrManager);
     var staff = isAdmin || isHr;
 }
 <aside class="sidebar">

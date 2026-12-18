@@ -1,6 +1,6 @@
 @model IReadOnlyList<DocumentListItemDto>
 @{
-    var canManage = User.IsInRole("Administrator") || User.IsInRole("HRManager");
+    var canManage = User.IsInRole(Roles.Administrator) || User.IsInRole(Roles.HrManager);
 }
 @if (Model.Any())
 {
@@ -33,4 +33,4 @@
         </tbody>
     </table></div>
 }
-else { <div class="empty"><i class="bi bi-folder2-open"></i><h4>No documents</h4><p>No documents have been uploaded yet.</p></div> }
+else { <div class="empty"><img class="empty__art" src="~/img/illustrations/documents.png" alt="" /><h4>No documents</h4><p>No documents have been uploaded yet.</p></div> }

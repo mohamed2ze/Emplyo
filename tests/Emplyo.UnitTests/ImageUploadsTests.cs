@@ -73,6 +73,16 @@ public class ImageUploadsTests
         Assert.NotNull(await ImageUploads.ValidateAsync(File("photo.jpg", Array.Empty<byte>())));
     }
 
+    [Theory]
+    [InlineData("photo.jpg", "image/jpeg")]
+    [InlineData("photo.JPEG", "image/jpeg")]
+    [InlineData("photo.png", "image/png")]
+    [InlineData("photo.webp", "image/webp")]
+    public void Content_types_are_derived_from_the_extension(string fileName, string expected)
+    {
+        Assert.Equal(expected, ImageUploads.ContentTypeFor(fileName));
+    }
+
     private static FormFile File(string name, byte[] content)
         => new(new MemoryStream(content), 0, content.Length, "photo", name);
 }

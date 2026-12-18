@@ -61,7 +61,7 @@ public class UsersController : Controller
         ViewBag.Employees = await _users.GetLinkableEmployeesAsync(id, ct);
         return View(new EditUserDto
         {
-            Role = user.Roles.FirstOrDefault() ?? "Employee",
+            Role = user.Roles.FirstOrDefault() ?? Roles.Employee,
             EmployeeId = user.EmployeeId,
             IsActive = user.IsActive
         });

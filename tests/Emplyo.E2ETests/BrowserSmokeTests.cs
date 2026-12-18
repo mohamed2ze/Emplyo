@@ -166,6 +166,21 @@ public class BrowserSmokeTests
     }
 
     [Fact]
+    public async Task Empty_states_show_their_illustration()
+    {
+        await using var context = await _fixture.Browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await LoginAsync(page, "hr@emplyo.local", EmplyoE2EFixture.SeedPassword);
+
+        await page.GotoAsync($"{_fixture.BaseUrl}/Reports/Attendance?from=1990-01-01&to=1990-01-02");
+
+        var art = page.Locator(".empty__art");
+        await art.WaitForAsync();
+        Assert.Equal("/img/illustrations/leave_and_attendance.png", await art.GetAttributeAsync("src"));
+        Assert.True(await art.EvaluateAsync<bool>("img => img.complete && img.naturalWidth > 0"));
+    }
+
+    [Fact]
     public async Task Key_pages_have_basic_accessibility_structure()
     {
         await using var context = await _fixture.Browser.NewContextAsync();

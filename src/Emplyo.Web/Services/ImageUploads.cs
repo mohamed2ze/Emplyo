@@ -15,12 +15,7 @@ public static class ImageUploads
         if (!AllowedExtensions.Contains(extension) || file.Length > MaxBytes)
             return "Profile photo must be a JPG, PNG or WEBP image under 4 MB.";
 
-        var expectedContentType = extension switch
-        {
-            ".png" => "image/png",
-            ".webp" => "image/webp",
-            _ => "image/jpeg"
-        };
+        var expectedContentType = ContentTypeFor(file.FileName);
 
         var header = new byte[12];
         await using (var stream = file.OpenReadStream())
@@ -41,6 +36,14 @@ public static class ImageUploads
             ? null
             : "The uploaded file is not a valid image.";
     }
+
+    public static string ContentTypeFor(string pathOrExtension) =>
+        Path.GetExtension(pathOrExtension).ToLowerInvariant() switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            _ => "image/jpeg"
+        };
 
     private static string? DetectContentType(ReadOnlySpan<byte> header)
     {

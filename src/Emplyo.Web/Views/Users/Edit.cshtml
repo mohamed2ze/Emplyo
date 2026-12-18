@@ -1,7 +1,7 @@
 @model EditUserDto
 @{
     var user = ViewBag.User as UserListItemDto;
-    var roles = ViewBag.Roles as string[] ?? new[] { "Administrator", "HRManager", "Employee" };
+    var roles = ViewBag.Roles as string[] ?? new[] { Roles.Administrator, Roles.HrManager, Roles.Employee };
     var employees = ViewBag.Employees as IReadOnlyList<(int Id, string Name, string Number)> ?? new List<(int, string, string)>();
 }
 <div class="page-head"><div class="page-head__text"><nav class="breadcrumb"><a asp-action="Index">User management</a><span>/</span>Edit</nav><h1>Edit @user?.DisplayName</h1><p>@user?.Email</p></div></div>

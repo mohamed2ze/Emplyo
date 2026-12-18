@@ -262,6 +262,16 @@ public class SecurityTests
     }
 
     [Fact]
+    public async Task Seeded_demo_photos_are_not_exposed_as_public_static_files()
+    {
+        var anonymous = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("/img/employees/EMP-0001.jpeg")).StatusCode);
+
+        var hr = await SignedInAsync("hr@emplyo.local", EmplyoWebAppFactory.EmployeePassword);
+        Assert.Equal(HttpStatusCode.NotFound, (await hr.GetAsync("/img/employees/EMP-0001.jpeg")).StatusCode);
+    }
+
+    [Fact]
     public async Task Repeated_login_posts_are_rate_limited()
     {
         using var factory = new EmplyoWebAppFactory { AuthRateLimitPerMinute = 2 };

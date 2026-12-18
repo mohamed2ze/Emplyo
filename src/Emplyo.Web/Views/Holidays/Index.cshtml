@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Holidays";
     var year = ViewBag.Year as int? ?? DateTime.UtcNow.Year;
-    var canManage = User.IsInRole("Administrator") || User.IsInRole("HRManager");
+    var canManage = User.IsInRole(Roles.Administrator) || User.IsInRole(Roles.HrManager);
 }
 <div class="page-head">
     <div class="page-head__text"><h1>Holidays</h1><p>Company holiday calendar for @year.</p></div>

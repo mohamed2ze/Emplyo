@@ -22,9 +22,8 @@ public class EmployeesController : Controller
     private readonly IAttendanceService _attendance;
     private readonly ILeaveService _leave;
     private readonly IDocumentService _documents;
-    private readonly IFileStorageService _storage;
+    private readonly EmployeePhotoService _photos;
     private readonly ICurrentUserService _currentUser;
-    private readonly IWebHostEnvironment _environment;
 
     public EmployeesController(
         IEmployeeService employees,
@@ -33,9 +32,8 @@ public class EmployeesController : Controller
         IAttendanceService attendance,
         ILeaveService leave,
         IDocumentService documents,
-        IFileStorageService storage,
-        ICurrentUserService currentUser,
-        IWebHostEnvironment environment)
+        EmployeePhotoService photos,
+        ICurrentUserService currentUser)
     {
         _employees = employees;
         _departments = departments;
@@ -43,9 +41,8 @@ public class EmployeesController : Controller
         _attendance = attendance;
         _leave = leave;
         _documents = documents;
-        _storage = storage;
+        _photos = photos;
         _currentUser = currentUser;
-        _environment = environment;
     }
 
     [Authorize(Policy = Policies.HrOrAdmin)]
@@ -188,16 +185,13 @@ public class EmployeesController : Controller
     [Authorize(Policy = Policies.HrOrAdmin)]
     public async Task<IActionResult> UploadPhoto(int id, IFormFile? photo, CancellationToken ct)
     {
-        var validationError = await ImageUploads.ValidateAsync(photo, ct);
+        var validationError = await _photos.UploadAsync(id, photo, ct);
         if (validationError is not null)
         {
             TempData["Error"] = validationError;
             return RedirectToAction(nameof(Edit), new { id });
         }
 
-        await using var stream = photo!.OpenReadStream();
-        var stored = await _storage.SaveAsync(stream, photo.FileName, ct);
-        await _employees.UpdatePhotoAsync(id, stored, ct);
         TempData["Success"] = "Profile photo updated.";
         return RedirectToAction(nameof(Edit), new { id });
     }
@@ -208,50 +202,9 @@ public class EmployeesController : Controller
         var employee = await _employees.GetByIdAsync(id, ct);
         if (employee is null) return NotFound();
         if (!CanViewEmployee(employee)) return Forbid();
-        if (string.IsNullOrEmpty(employee.ProfilePhotoPath)) return NotFound();
 
-        var contentType = Path.GetExtension(employee.ProfilePhotoPath).ToLowerInvariant() switch
-        {
-            ".png" => "image/png",
-            ".webp" => "image/webp",
-            _ => "image/jpeg"
-        };
-
-        // Seeded demo employees reference committed artwork inside wwwroot. Uploaded
-        // photos are stored privately via IFileStorageService. Both paths are served
-        // through this authorized action instead of exposing a raw path to the browser.
-        if (TryOpenSeededPhoto(employee.ProfilePhotoPath, out var seededPath))
-        {
-            return PhysicalFile(seededPath, contentType);
-        }
-
-        if (!_storage.Exists(employee.ProfilePhotoPath)) return NotFound();
-        return File(_storage.OpenRead(employee.ProfilePhotoPath), contentType);
-    }
-
-    private bool TryOpenSeededPhoto(string photoPath, out string fullPath)
-    {
-        fullPath = string.Empty;
-        const string prefix = "img/employees/";
-        if (!photoPath.StartsWith(prefix, StringComparison.Ordinal)) return false;
-
-        var fileName = Path.GetFileName(photoPath);
-        if (string.IsNullOrEmpty(fileName) || !string.Equals(photoPath, prefix + fileName, StringComparison.Ordinal))
-            return false;
-
-        var webRoot = _environment.WebRootPath;
-        if (string.IsNullOrEmpty(webRoot)) return false;
-
-        var directory = Path.GetFullPath(Path.Combine(webRoot, "img", "employees"));
-        var candidate = Path.GetFullPath(Path.Combine(directory, fileName));
-        if (!candidate.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            || !System.IO.File.Exists(candidate))
-        {
-            return false;
-        }
-
-        fullPath = candidate;
-        return true;
+        var photo = _photos.Open(employee.ProfilePhotoPath);
+        return photo is null ? NotFound() : File(photo.Content, photo.ContentType);
     }
 
     private bool IsStaff => User.IsInRole(Roles.Administrator) || User.IsInRole(Roles.HrManager);

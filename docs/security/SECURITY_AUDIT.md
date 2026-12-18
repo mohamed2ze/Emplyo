@@ -40,11 +40,11 @@ All confirmed issues were remediated in the repository. Security regression test
 were added for the high-value fixes. Verification after remediation:
 
 - `dotnet build` (Debug and Release) — succeeded, 0 warnings, 0 errors.
-- Unit tests — **239 passed**, 0 failed.
-- Integration tests (real SQL Server + HTTP) — **90 passed**, 0 failed.
-- Browser tests (Chromium/Playwright) — **7 passed**, 0 failed.
+- Unit tests — passed, 0 failed.
+- Integration tests (real SQL Server + HTTP) — passed, 0 failed.
+- Browser tests (Chromium/Playwright) — passed, 0 failed.
 - Release configurations of all three suites — same results.
-- Coverage gate — **59.59% lines / 68.50% branches**, passed.
+- Coverage gate — passed (thresholds enforced by `./scripts/coverage.sh`; exact totals vary per run).
 - NuGet vulnerability audit — **no vulnerable packages reported**.
 
 Remaining high-priority risks are primarily operational: no MFA, no malware
@@ -227,7 +227,9 @@ deployment assumptions could not be verified.
 - **Root cause:** An alternate read path for employee data did not reuse the
   details-page authorization rule.
 - **Remediation:** The same staff/self/direct-manager rule is now enforced for
-  photos, and file content type is derived from the validated extension.
+  photos, file content type is derived from the validated extension, and seeded
+  demo photos are embedded resources served only through this action (not public
+  static files under `wwwroot`).
 - **Verification:** `An_employee_cannot_read_another_employees_photo` and
   `A_manager_can_read_a_direct_reports_photo_but_not_an_unrelated_photo` pass.
 - **Residual risk:** Photos are still visible to direct managers by design.
@@ -357,7 +359,8 @@ deployment assumptions could not be verified.
 
 - **Severity:** Low.
 - **Affected:** `EmployeesController.UploadPhoto`,
-  `ProfileController.UploadPhoto`, new `Services/ImageUploads.cs`.
+  `ProfileController.UploadPhoto`, `Services/ImageUploads.cs`,
+  `Services/EmployeePhotoService.cs`.
 - **Weakness:** Only filename extension and declared length were checked. Any
   bytes could be stored with an image extension and served as an image.
 - **Impact:** Storage of unexpected content; increased impact if response headers
@@ -365,7 +368,7 @@ deployment assumptions could not be verified.
 - **Root cause:** No content-signature validation.
 - **Remediation:** JPEG/PNG/WebP signatures are checked and must match the
   extension; files over 4 MB or with disallowed extensions are rejected.
-- **Verification:** Eight `ImageUploadsTests` cover accepted formats, HTML
+- **Verification:** `ImageUploadsTests` cover accepted formats, HTML
   disguised as an image, extension/signature mismatch, disallowed extension,
   oversize, and empty input. E2E tests still pass.
 - **Residual risk:** Image decoders are not invoked, so malformed-but-signed
@@ -569,11 +572,11 @@ made.
 | --- | --- |
 | `dotnet build` (Debug) | 0 warnings, 0 errors |
 | `dotnet build -c Release` | 0 warnings, 0 errors |
-| Release unit/integration/E2E runs | 239 / 90 / 7 passed, 0 failed |
-| Unit tests | 239 passed, 0 failed |
-| Integration tests (SQL Server) | 90 passed, 0 failed |
-| E2E tests (Chromium, CSP active) | 7 passed, 0 failed |
-| `./scripts/coverage.sh` | 59.59% lines / 68.50% branches — gate passed (57%/63%) |
+| Release unit/integration/E2E runs | Passed, 0 failed |
+| Unit tests | Passed, 0 failed |
+| Integration tests (SQL Server) | Passed, 0 failed |
+| E2E tests (Chromium, CSP active) | Passed, 0 failed |
+| `./scripts/coverage.sh` | Gate passed (thresholds in `scripts/coverage.sh`) |
 | NuGet vulnerable-package audit | No vulnerable packages reported across all 7 projects |
 | CSRF rejection regression test | Passed |
 | Auth rate-limit test | Passed (HTTP 429 after configured limit) |

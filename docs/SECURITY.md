@@ -103,6 +103,9 @@ control.
   traversal is prevented by normalizing and confining paths to the storage root.
 - Files are stored **outside** the public web root (`App_Data/documents` by
   default).
+- Seeded demo profile photos are embedded assembly resources served only through
+  the authorized `/Employees/Photo/{id}` action; they are not public static files.
+  Replacing a profile photo deletes the previously uploaded file.
 - Every download is authorized; no predictable public URLs. Confidential
   documents are staff-only.
 - Malware scanning is **not** implemented and is not claimed.

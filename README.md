@@ -360,16 +360,17 @@ See [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for the full verification log.
 Summary of the verified build/test state:
 
 - `dotnet build` (Debug and Release) — **succeeded, 0 warnings, 0 errors**.
-- `dotnet test tests/Emplyo.UnitTests` — **239 passed**.
-- `dotnet test tests/Emplyo.IntegrationTests` — **95 passed** (real SQL Server).
-- `dotnet test tests/Emplyo.E2ETests` — **10 passed** (real Chromium).
-- Combined unit + integration coverage (union) — **60.33% lines, 70.04% branches** (enforced by `./scripts/coverage.sh`).
+- `dotnet test tests/Emplyo.UnitTests` — **passed** (business-rule suite).
+- `dotnet test tests/Emplyo.IntegrationTests` — **passed** (real SQL Server).
+- `dotnet test tests/Emplyo.E2ETests` — **passed** (real Chromium).
+- `./scripts/coverage.sh` — **passed** (thresholds live in the script; exact totals vary per run).
 - `dotnet list Emplyo.sln package --vulnerable --include-transitive` — no vulnerable packages reported.
 - Manual HTTP checks: login/logout, role-based access enforcement, employee
   creation, duplicate rejection, attendance clock in/out, leave submission and
   approval with balance deduction, cross-employee access denial, and CSV export.
-- CI workflow builds and runs both suites against SQL Server and publishes
-  coverage artifacts.
+- CI workflow builds and runs all suites against SQL Server and publishes
+  coverage artifacts; CI is the source of truth for current test and coverage
+  totals.
 
 ## Security notes
 
@@ -385,7 +386,9 @@ Summary of the verified build/test state:
   sensitive pages are `no-store`.
 - Documents stored outside the web root with server-generated filenames; content
   types are server-derived; every download is authorized.
-- Profile photos validated by extension and file signature.
+- Profile photos validated by extension and file signature; replaced uploads
+  are deleted, and seeded demo photos are embedded resources served only
+  through the authorized photo endpoint.
 - CSV exports protect against spreadsheet formula injection.
 - Audit logging excludes passwords and tokens.
 - Role, activation, and employee-link changes invalidate sessions through the

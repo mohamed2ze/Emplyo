@@ -1,5 +1,6 @@
 using Emplyo.Application.Common.Interfaces;
 using Emplyo.Application.Common.Models;
+using Emplyo.Domain.Authorization;
 using Emplyo.Domain.Entities;
 using Emplyo.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,7 @@ namespace Emplyo.Application.Users;
 
 public class UserAdminService : IUserAdminService
 {
-    public static readonly string[] AssignableRoles = { "Administrator", "HRManager", "Employee" };
+    public static readonly string[] AssignableRoles = { AppRoles.Administrator, AppRoles.HrManager, AppRoles.Employee };
 
     private readonly IIdentityService _identity;
     private readonly IApplicationDbContext _db;
@@ -161,10 +162,10 @@ public class UserAdminService : IUserAdminService
 
     private async Task EnsureAnotherAdministratorRemainsAsync(AppUserInfo user, string newRole, bool newIsActive, CancellationToken ct)
     {
-        if (!user.IsActive || !user.Roles.Contains("Administrator")) return;
-        if (newIsActive && string.Equals(newRole, "Administrator", StringComparison.Ordinal)) return;
+        if (!user.IsActive || !user.Roles.Contains(AppRoles.Administrator)) return;
+        if (newIsActive && string.Equals(newRole, AppRoles.Administrator, StringComparison.Ordinal)) return;
 
-        var otherAdministrators = await _identity.GetUsersInRoleAsync("Administrator", ct);
+        var otherAdministrators = await _identity.GetUsersInRoleAsync(AppRoles.Administrator, ct);
         if (!otherAdministrators.Any(u => u.Id != user.Id && u.IsActive))
             throw new BusinessRuleException("At least one active administrator account must remain.");
     }

@@ -1,5 +1,6 @@
 using Emplyo.Application.Common.Interfaces;
 using Emplyo.Application.Common.Models;
+using Emplyo.Domain.Authorization;
 using Emplyo.Domain.Entities;
 using Emplyo.Domain.Enums;
 using Emplyo.Domain.Exceptions;
@@ -178,10 +179,10 @@ public class LeaveService : ILeaveService
             Metadata = $"EmployeeId={employeeId};Days={totalDays}"
         }, ct);
 
-        await _notifications.NotifyRoleAsync("HRManager", "New leave request",
+        await _notifications.NotifyRoleAsync(AppRoles.HrManager, "New leave request",
             $"{request.TotalDays} day(s) {leaveType.Name} request awaiting review.",
             $"/Leave/Details/{request.Id}", NotificationType.LeaveSubmitted, ct);
-        await _notifications.NotifyRoleAsync("Administrator", "New leave request",
+        await _notifications.NotifyRoleAsync(AppRoles.Administrator, "New leave request",
             $"A {leaveType.Name} request was submitted.",
             $"/Leave/Details/{request.Id}", NotificationType.LeaveSubmitted, ct);
 
