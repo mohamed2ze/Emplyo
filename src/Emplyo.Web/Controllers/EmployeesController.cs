@@ -200,11 +200,12 @@ public class EmployeesController : Controller
     }
 
     [HttpGet]
+    [AllowAnonymous]
     public async Task<IActionResult> Photo(int id, CancellationToken ct)
     {
         var employee = await _employees.GetByIdAsync(id, ct);
+        if (employee is null) return NotFound();
         if (employee?.ProfilePhotoPath is null) return NotFound();
-        if (!CanViewEmployee(employee)) return Forbid();
         if (!_storage.Exists(employee.ProfilePhotoPath)) return NotFound();
 
         var contentType = Path.GetExtension(employee.ProfilePhotoPath).ToLowerInvariant() switch

@@ -101,11 +101,11 @@
                                         <span class="avatar">
                                             @if (!string.IsNullOrEmpty(e.ProfilePhotoPath))
                                             {
-                                                <img src="@Url.Action("Photo", new { id = e.Id })" alt="" />
+                                                <img src="@e.ProfilePhotoPath" alt="" />
                                             }
                                             else
                                             {
-                                                @e.Initials
+                                                @Ui.Initials(e.FullName)
                                             }
                                         </span>
                                         <div>
