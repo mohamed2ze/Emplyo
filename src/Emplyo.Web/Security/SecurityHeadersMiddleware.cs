@@ -32,7 +32,8 @@ public static class SecurityHeadersExtensions
             headers["Cross-Origin-Opener-Policy"] = "same-origin";
             headers["Cross-Origin-Resource-Policy"] = "same-origin";
             headers["X-Permitted-Cross-Domain-Policies"] = "none";
-            headers["Cache-Control"] = "no-store";
+            headers["Cache-Control"] = "no-cache, no-store";
+            headers["Pragma"] = "no-cache";
 
             var sensitivePath = context.Request.Path.StartsWithSegments("/Account")
                 || context.Request.Path.StartsWithSegments("/Documents/Download");

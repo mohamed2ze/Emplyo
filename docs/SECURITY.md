@@ -53,7 +53,7 @@ claim of legal compliance; organizational and legal review is still required.
   `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`,
   `Cross-Origin-Opener-Policy`, and `Cross-Origin-Resource-Policy`.
 - Sensitive responses (`/Account/*`, document downloads, and authenticated
-  pages) are sent with `Cache-Control: no-store`; authentication and password
+  pages) are sent with `Cache-Control: no-cache, no-store` and `Pragma: no-cache`; authentication and password
   reset pages use `Referrer-Policy: no-referrer` to avoid leaking reset tokens.
 - Request-body limits: Kestrel 16 MB, multipart forms 12 MB, and individual form
   values 1 MB.
@@ -123,7 +123,7 @@ control.
 - Only information needed for defined business purposes is collected.
 - Least privilege is applied via roles and resource checks.
 - Password reset tokens appear only in one-time reset links and are protected by
-  `Referrer-Policy: no-referrer` and `Cache-Control: no-store`; other sensitive
+  `Referrer-Policy: no-referrer` and `Cache-Control: no-cache, no-store`; other sensitive
   data is not placed in URLs.
 - No third-party data transmission occurs; email is optional and configurable.
 - No GPS/biometric monitoring is implemented.

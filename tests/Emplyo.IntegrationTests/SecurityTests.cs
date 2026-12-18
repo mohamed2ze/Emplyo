@@ -161,7 +161,9 @@ public class SecurityTests
         Assert.Equal("nosniff", login.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("DENY", login.Headers.GetValues("X-Frame-Options").Single());
         Assert.Equal("no-referrer", login.Headers.GetValues("Referrer-Policy").Single());
+        Assert.Contains("no-cache", login.Headers.GetValues("Cache-Control").Single());
         Assert.Contains("no-store", login.Headers.GetValues("Cache-Control").Single());
+        Assert.Equal("no-cache", login.Headers.GetValues("Pragma").Single());
         Assert.Contains("default-src 'self'", login.Headers.GetValues("Content-Security-Policy").Single());
         Assert.Contains("frame-ancestors 'none'", login.Headers.GetValues("Content-Security-Policy").Single());
 
