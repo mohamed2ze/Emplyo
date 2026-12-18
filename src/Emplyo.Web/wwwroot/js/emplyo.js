@@ -111,8 +111,26 @@
             }, 0);
         });
 
+        function wrapChartLabel(label) {
+            var words = String(label).trim().split(/\s+/);
+            if (words.length < 2) return label;
+            var lines = [], current = words[0];
+            for (var i = 1; i < words.length; i++) {
+                if ((current + " " + words[i]).length > 12) {
+                    lines.push(current);
+                    current = words[i];
+                } else {
+                    current += " " + words[i];
+                }
+            }
+            lines.push(current);
+            return lines.length > 1 ? lines : label;
+        }
+
         if (window.Chart) {
             document.querySelectorAll("canvas[data-chart]").forEach(function (canvas) {
+                var compactChart = canvas.parentElement && canvas.parentElement.clientWidth > 0 && canvas.parentElement.clientWidth < 420;
+                var axisFontSize = compactChart ? 10 : 12;
                 var raw = canvas.getAttribute("data-chart-values");
                 var rawLabels = canvas.getAttribute("data-chart-labels");
                 if (!raw) return;
@@ -147,7 +165,16 @@
                         },
                         scales: type === "doughnut" ? {} : {
                             y: { beginAtZero: true, ticks: { precision: 0, font: { family: "Inter, system-ui, sans-serif", size: 12 } }, grid: { color: "#E3E8EF" } },
-                            x: { grid: { display: false }, ticks: { font: { family: "Inter, system-ui, sans-serif", size: 12 } } }
+                            x: {
+                                grid: { display: false },
+                                ticks: {
+                                    font: { family: "Inter, system-ui, sans-serif", size: axisFontSize },
+                                    minRotation: 0,
+                                    maxRotation: 0,
+                                    autoSkip: false,
+                                    callback: function (value) { return wrapChartLabel(this.getLabelForValue(value)); }
+                                }
+                            }
                         }
                     }
                 });
