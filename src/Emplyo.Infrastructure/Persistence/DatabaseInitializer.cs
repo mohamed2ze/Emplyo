@@ -243,6 +243,40 @@ public class DatabaseInitializer
         }
         await _db.SaveChangesAsync(ct);
 
+        // Seed profile photos for the 20 fictional employees — images placed in wwwroot/img/employees/
+        var photoPaths = new[]
+        {
+            ("EMP-0001", "img/employees/EMP-0001.jpeg"),
+            ("EMP-0002", "img/employees/EMP-0002.jpeg"),
+            ("EMP-0003", "img/employees/EMP-0003.jpeg"),
+            ("EMP-0004", "img/employees/EMP-0004.jpeg"),
+            ("EMP-0005", "img/employees/EMP-0005.jpeg"),
+            ("EMP-0006", "img/employees/EMP-0006.jpeg"),
+            ("EMP-0007", "img/employees/EMP-0007.jpeg"),
+            ("EMP-0008", "img/employees/EMP-0008.jpeg"),
+            ("EMP-0009", "img/employees/EMP-0009.jpeg"),
+            ("EMP-0010", "img/employees/EMP-0010.jpeg"),
+            ("EMP-0011", "img/employees/EMP-0011.jpeg"),
+            ("EMP-0012", "img/employees/EMP-0012.jpeg"),
+            ("EMP-0013", "img/employees/EMP-0013.jpeg"),
+            ("EMP-0014", "img/employees/EMP-0014.jpeg"),
+            ("EMP-0015", "img/employees/EMP-0015.jpeg"),
+            ("EMP-0016", "img/employees/EMP-0016.jpeg"),
+            ("EMP-0017", "img/employees/EMP-0017.jpeg"),
+            ("EMP-0018", "img/employees/EMP-0018.jpeg"),
+            ("EMP-0019", "img/employees/EMP-0019.jpeg"),
+            ("EMP-0020", "img/employees/EMP-0020.jpeg")
+        };
+
+        foreach (var (number, path) in photoPaths)
+        {
+            var employee = await _db.Employees.FirstOrDefaultAsync(e => e.EmployeeNumber == number, ct);
+            if (employee is not null)
+                employee.ProfilePhotoPath = path;
+        }
+
+        await _db.SaveChangesAsync(ct);
+
         var leaveTypes = await _db.LeaveTypes.ToDictionaryAsync(t => t.Name, ct);
         var now = DateTime.UtcNow;
         foreach (var employee in employees.Values)
