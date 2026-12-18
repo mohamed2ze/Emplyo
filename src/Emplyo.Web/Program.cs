@@ -176,6 +176,13 @@ if (!app.Environment.IsDevelopment()
         "AllowedHosts permits requests for any host. Restrict it to the real production host name(s).");
 }
 
+if (app.Configuration.GetValue<bool>("Demo:Enabled") &&
+    string.IsNullOrWhiteSpace(app.Configuration["Demo:Password"]))
+{
+    app.Logger.LogWarning(
+        "Demo:Enabled is true but Demo:Password is not configured. Demo account buttons will be hidden.");
+}
+
 // Controlled initialization: idempotent role seeding is safe on every start.
 using (var scope = app.Services.CreateScope())
 {

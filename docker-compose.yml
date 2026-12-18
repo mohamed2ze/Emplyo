@@ -35,6 +35,10 @@ services:
       ConnectionStrings__DefaultConnection: "Server=host.docker.internal,1433;Database=Emplyo;User Id=sa;Password=${EMPLYO_DB_PASSWORD:?set EMPLYO_DB_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True;Encrypt=True"
       App__PublicBaseUrl: "${EMPLYO_PUBLIC_BASE_URL:-}"
       AllowedHosts: "${EMPLYO_ALLOWED_HOSTS:-localhost;127.0.0.1}"
+      # Optional portfolio/demo mode: shows one-click demo accounts on the login page.
+      # Leave disabled for any deployment with real data.
+      Demo__Enabled: "${EMPLYO_DEMO_ENABLED:-false}"
+      Demo__Password: "${EMPLYO_DEMO_PASSWORD:-}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

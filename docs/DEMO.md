@@ -22,7 +22,15 @@ EMPLYO_DEV_PASSWORD='Emplyo!Dev2026' \
 ```
 
 The seed is **idempotent** (running it again does not duplicate records) and is
-refused unless the application environment is `Development`.
+refused unless the application environment is `Development` or
+`EMPLYO_ALLOW_DEV_SEED=true` is explicitly set for an isolated portfolio demo.
+
+### One-click demo accounts
+
+When the app is deployed as a portfolio demo with `Demo__Enabled=true` and
+`Demo__Password` set to the same password used for seeding, the login screen
+lists all four accounts below the form. Clicking one signs in immediately; the
+demo password is never rendered into the page.
 
 ## 2. Demo accounts
 
@@ -174,8 +182,9 @@ EMPLYO_DEV_PASSWORD='Emplyo!Dev2026' \
 ## 6. Tests you can mention
 
 ```bash
-dotnet test tests/Emplyo.UnitTests         # 31 business-rule tests
-dotnet test tests/Emplyo.IntegrationTests  # 12 end-to-end tests (real SQL Server)
+dotnet test tests/Emplyo.UnitTests         # 239 business-rule tests
+dotnet test tests/Emplyo.IntegrationTests  # 93 HTTP + SQL Server tests
+dotnet test tests/Emplyo.E2ETests          # 9 browser smoke tests
 ```
 
 See [`../README.md`](../README.md) and the other documents in `docs/` for setup,

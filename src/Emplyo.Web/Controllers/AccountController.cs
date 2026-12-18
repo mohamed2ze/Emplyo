@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net;
 using Emplyo.Application.Common.Interfaces;
 using Emplyo.Infrastructure.Identity;
+using Emplyo.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -90,6 +91,7 @@ public class AccountController : Controller
 
         ViewData["Heading"] = "Welcome back";
         ViewData["Subheading"] = "Sign in to your Emplyo account";
+        PopulateDemoAccounts();
         return View(new LoginViewModel { ReturnUrl = returnUrl });
     }
 
@@ -100,6 +102,7 @@ public class AccountController : Controller
     {
         ViewData["Heading"] = "Welcome back";
         ViewData["Subheading"] = "Sign in to your Emplyo account";
+        PopulateDemoAccounts();
 
         if (!ModelState.IsValid) return View(model);
 
@@ -128,6 +131,40 @@ public class AccountController : Controller
             _logger.LogWarning("Failed sign-in attempt for {Email}.", model.Email);
 
         return View(model);
+    }
+
+    [HttpPost]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> DemoLogin(string? account, string? returnUrl = null)
+    {
+        if (!IsDemoModeEnabled) return NotFound();
+
+        var demoAccount = DemoAccountCatalog.Find(account);
+        if (demoAccount is null) return NotFound();
+
+        // The demo password is server-side configuration; it is never rendered to the client.
+        var result = await _signInManager.PasswordSignInAsync(
+            demoAccount.Email, _configuration["Demo:Password"]!, isPersistent: false, lockoutOnFailure: false);
+
+        if (result.Succeeded)
+        {
+            var user = await _userManager.FindByEmailAsync(demoAccount.Email);
+            if (user is not null && user.IsActive)
+            {
+                await _identity.RecordLoginAsync(user.Id);
+                _logger.LogInformation("Successful demo sign-in for {Email}.", demoAccount.Email);
+                return RedirectToLocal(returnUrl);
+            }
+
+            await _signInManager.SignOutAsync();
+        }
+
+        _logger.LogWarning(
+            "Demo sign-in failed for {Email}. Verify the demo data is seeded and Demo:Password matches the seed password.",
+            demoAccount.Email);
+        TempData["DemoError"] = "That demo account could not sign in. Make sure the demo data is seeded with the configured password.";
+        return RedirectToAction(nameof(Login), new { returnUrl });
     }
 
     [HttpPost]
@@ -252,6 +289,17 @@ public class AccountController : Controller
     {
         ViewData["Title"] = "Access denied";
         return View();
+    }
+
+    private bool IsDemoModeEnabled =>
+        _configuration.GetValue<bool>("Demo:Enabled") &&
+        !string.IsNullOrWhiteSpace(_configuration["Demo:Password"]);
+
+    private void PopulateDemoAccounts()
+    {
+        ViewData["DemoAccounts"] = IsDemoModeEnabled
+            ? DemoAccountCatalog.All
+            : Array.Empty<DemoAccount>();
     }
 
     /// <summary>

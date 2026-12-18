@@ -174,6 +174,8 @@ Do not use `sa` in production. No credentials are stored in source control.
 | `Security:AuthRateLimitPerMinute` | Per-IP limit for login/reset POSTs | `30` |
 | `Security:SecurityStampValidationMinutes` | How often existing sessions revalidate role/activation changes | `5` |
 | `Security:KnownProxies` | Trusted reverse-proxy addresses for forwarded headers | loopback only |
+| `Demo:Enabled` | Show one-click demo accounts on the login page (portfolio/demo deployments only) | `false` |
+| `Demo:Password` | Server-side password used by the demo login buttons; must match the seeded demo password | *(empty)* |
 | `AllowedHosts` | Host-header allow list enforced by ASP.NET Core | `localhost;127.0.0.1` (set production host names) |
 | `Email:Enabled` | Enable SMTP delivery of notification email | `false` |
 | `Email:Host` / `Port` / `UseSsl` / `FromAddress` / `FromName` | SMTP configuration | — |
@@ -257,6 +259,12 @@ The seed is idempotent and clearly fictional. A full inventory of the fictional
 data and a **step-by-step presentation walkthrough** (useful for demonstrating the
 project, e.g. for a training program) is in
 [`docs/DEMO.md`](docs/DEMO.md).
+
+For a public portfolio/demo deployment, set `Demo__Enabled=true` and
+`Demo__Password` to the same password used for seeding. The login page then
+shows the four accounts as one-click sign-in buttons; the password stays on the
+server and is never rendered into the page. Leave demo mode disabled for any
+deployment that contains real data.
 
 ## Running the application
 
@@ -353,8 +361,8 @@ Summary of the verified build/test state:
 
 - `dotnet build` (Debug and Release) — **succeeded, 0 warnings, 0 errors**.
 - `dotnet test tests/Emplyo.UnitTests` — **239 passed**.
-- `dotnet test tests/Emplyo.IntegrationTests` — **90 passed** (real SQL Server).
-- `dotnet test tests/Emplyo.E2ETests` — **7 passed** (real Chromium).
+- `dotnet test tests/Emplyo.IntegrationTests` — **93 passed** (real SQL Server).
+- `dotnet test tests/Emplyo.E2ETests` — **9 passed** (real Chromium).
 - Combined unit + integration coverage (union) — **59.59% lines, 68.50% branches** (enforced by `./scripts/coverage.sh`).
 - `dotnet list Emplyo.sln package --vulnerable --include-transitive` — no vulnerable packages reported.
 - Manual HTTP checks: login/logout, role-based access enforcement, employee
@@ -384,6 +392,8 @@ Summary of the verified build/test state:
   Identity security stamp (5-minute revalidation by default).
 - The last active administrator cannot be removed or deactivated.
 - Demo data seeding is refused outside Development.
+- Demo account buttons are off by default; enabling them requires an explicit
+  `Demo:Enabled` flag plus a server-side demo password.
 - Secrets are kept in User Secrets / environment variables, never in source.
 - HTTPS/HSTS enforced outside Development; forwarded headers are trusted only
   from configured proxies.

@@ -505,6 +505,33 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: var(--font
 .auth-card__head p { font-size: var(--font-size-md); }
 .auth-card__body { padding: 0; }
 
+.auth-demo { margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--color-border-default); }
+.auth-demo__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.auth-demo__title { margin: 0; font-size: var(--font-size-md); line-height: 20px; font-weight: var(--font-weight-semibold); color: var(--color-text-heading); }
+.auth-demo__hint { margin: 0; font-size: var(--font-size-xs); line-height: 16px; color: var(--color-text-secondary); }
+.demo-account-list { display: grid; gap: var(--space-2); }
+.demo-account-form { margin: 0; }
+.demo-account {
+    width: 100%; display: flex; align-items: center; gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border-default); border-radius: var(--radius-md);
+    background: var(--color-bg-surface); color: var(--color-text-primary);
+    font-family: inherit; line-height: 20px; text-align: left; cursor: pointer;
+}
+.demo-account:hover { border-color: var(--color-brand-primary); background: var(--color-brand-light); }
+.demo-account:focus-visible { outline: none; border-color: var(--color-brand-primary); box-shadow: var(--focus-ring); }
+.demo-account__icon {
+    width: 32px; height: 32px; border-radius: var(--radius-md); flex-shrink: 0;
+    display: grid; place-items: center; font-size: 16px;
+    background: var(--color-brand-light); color: var(--color-brand-primary);
+}
+.demo-account:hover .demo-account__icon { background: var(--color-bg-surface); }
+.demo-account__body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.demo-account__role { font-size: var(--font-size-md); font-weight: var(--font-weight-medium); }
+.demo-account__email { font-size: var(--font-size-xs); line-height: 16px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.demo-account__arrow { color: var(--color-text-secondary); font-size: 14px; flex-shrink: 0; }
+.demo-account:hover .demo-account__arrow { color: var(--color-brand-primary); }
+
 @media (max-width: 960px) {
     .auth-shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
     .auth-brand { padding: var(--space-5) var(--space-6); border-right: 0; border-bottom: 1px solid var(--color-border-default); }

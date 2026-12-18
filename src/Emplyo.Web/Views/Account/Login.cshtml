@@ -4,6 +4,11 @@
     ViewData["Title"] = "Sign in";
     ViewData["Heading"] = "Sign in";
     ViewData["Subheading"] = "Use your work email and password.";
+    var demoAccounts = ViewData["DemoAccounts"] as IReadOnlyList<DemoAccount> ?? Array.Empty<DemoAccount>();
+}
+@if (TempData["DemoError"] is string demoError)
+{
+    <div class="alert alert-danger" role="alert">@demoError</div>
 }
 <form asp-action="Login" method="post" novalidate>
     <input type="hidden" asp-for="ReturnUrl" />
@@ -28,4 +33,33 @@
 
     <button type="submit" class="btn btn-primary w-100 justify-content-center">Sign in</button>
 </form>
-<p class="text-center text-muted small mt-3 mb-0">Access is provisioned by your administrator.</p>
+@if (demoAccounts.Count == 0)
+{
+    <p class="text-center text-muted small mt-3 mb-0">Access is provisioned by your administrator.</p>
+}
+else
+{
+    <section class="auth-demo" aria-labelledby="demo-accounts-heading">
+        <div class="auth-demo__head">
+            <h2 id="demo-accounts-heading" class="auth-demo__title">Demo accounts</h2>
+            <p class="auth-demo__hint">Portfolio demo — choose a role to sign in.</p>
+        </div>
+        <div class="demo-account-list">
+            @foreach (var account in demoAccounts)
+            {
+                <form asp-action="DemoLogin" method="post" class="demo-account-form">
+                    <input type="hidden" name="account" value="@account.Key" />
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                    <button type="submit" class="demo-account" aria-label="@account.AccessibleName">
+                        <span class="demo-account__icon" aria-hidden="true"><i class="bi @account.Icon"></i></span>
+                        <span class="demo-account__body">
+                            <span class="demo-account__role">@account.Label</span>
+                            <span class="demo-account__email">@account.Email</span>
+                        </span>
+                        <i class="bi bi-arrow-right demo-account__arrow" aria-hidden="true"></i>
+                    </button>
+                </form>
+            }
+        </div>
+    </section>
+}

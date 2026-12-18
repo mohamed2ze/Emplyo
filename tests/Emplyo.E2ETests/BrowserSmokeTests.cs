@@ -109,6 +109,25 @@ public class BrowserSmokeTests
     }
 
     [Fact]
+    public async Task Demo_account_button_signs_in_with_one_click()
+    {
+        await using var context = await _fixture.Browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+
+        await page.GotoAsync($"{_fixture.BaseUrl}/Account/Login");
+        Assert.Equal("Demo accounts", await page.Locator("#demo-accounts-heading").InnerTextAsync());
+        Assert.Equal(4, await page.Locator(".demo-account").CountAsync());
+        Assert.Equal(0, await page.Locator("img:not([alt])").CountAsync());
+
+        await page.GetByRole(
+            AriaRole.Button,
+            new PageGetByRoleOptions { Name = "Log in as HR Manager (hr@emplyo.local)" }).ClickAsync();
+
+        await page.WaitForURLAsync(new Regex($"{Regex.Escape(_fixture.BaseUrl)}/$"));
+        Assert.Equal("HR dashboard", await page.Locator("h1").InnerTextAsync());
+    }
+
+    [Fact]
     public async Task Login_and_not_found_pages_show_their_illustrations()
     {
         await using var context = await _fixture.Browser.NewContextAsync();

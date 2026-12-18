@@ -41,7 +41,9 @@ public sealed class EmplyoE2EFixture : IAsyncLifetime
             ["ASPNETCORE_ENVIRONMENT"] = "Development",
             ["DOTNET_ENVIRONMENT"] = "Development",
             ["ASPNETCORE_URLS"] = string.Empty,
-            ["EMPLYO_DEV_PASSWORD"] = SeedPassword
+            ["EMPLYO_DEV_PASSWORD"] = SeedPassword,
+            ["Demo__Enabled"] = "true",
+            ["Demo__Password"] = SeedPassword
         };
 
         await RunMaintenanceCommandAsync(repoRoot, webProject, configuration, environment, "migrate");

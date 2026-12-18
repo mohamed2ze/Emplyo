@@ -73,7 +73,40 @@ EMPLYO_ADMIN_EMAIL="admin@yourcompany.com" EMPLYO_ADMIN_PASSWORD="<strong-pw>" \
 ```
 
 `seed-dev-data` is refused unless `ASPNETCORE_ENVIRONMENT=Development`. Do not
-set `EMPLYO_ALLOW_DEV_SEED=true` in production.
+set `EMPLYO_ALLOW_DEV_SEED=true` on a deployment that contains real data.
+
+### Portfolio demo deployment (fictional data only)
+
+A public portfolio instance can run in `Production` mode with the fictional
+dataset and one-click demo accounts. This data profile is intentionally not for
+real users; never enable it on a deployment that contains real data.
+
+```bash
+export EMPLYO_DB_PASSWORD='<sql-password>'
+export EMPLYO_DEMO_PASSWORD='<demo-account-password>'
+export EMPLYO_DEMO_ENABLED=true
+export EMPLYO_ALLOWED_HOSTS='demo.example.com'
+export EMPLYO_PUBLIC_BASE_URL='https://demo.example.com'
+
+docker compose build
+docker compose run --rm --entrypoint dotnet emplyo-web Emplyo.Web.dll migrate
+docker compose run --rm \
+  -e EMPLYO_ALLOW_DEV_SEED=true \
+  -e EMPLYO_DEV_PASSWORD="$EMPLYO_DEMO_PASSWORD" \
+  --entrypoint dotnet emplyo-web Emplyo.Web.dll seed-dev-data
+docker compose up -d
+```
+
+`Demo:Password` (passed by compose as `Demo__Password` from
+`EMPLYO_DEMO_PASSWORD`) must match the password used for `seed-dev-data`.
+The login page lists the four demo accounts as one-click buttons; the password
+is never sent to the browser. Demo mode is hidden unless both `Demo:Enabled=true`
+and a non-empty `Demo:Password` are configured. Set `EMPLYO_DEMO_ENABLED=false`
+(or omit it) for any deployment with real data.
+
+`seed-dev-data` still requires the explicit `EMPLYO_ALLOW_DEV_SEED=true` opt-in
+outside Development. Pass it only to the one-off seed command, not to the web
+service.
 
 Recommended production database permissions (least privilege): a dedicated login
 with `db_ddladmin` + `db_datareader` + `db_datawriter` on the `Emplyo` database

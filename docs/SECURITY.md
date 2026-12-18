@@ -35,6 +35,11 @@ claim of legal compliance; organizational and legal review is still required.
   administrator account.
 - Development demo data (`seed-dev-data`) is refused outside the Development
   environment unless `EMPLYO_ALLOW_DEV_SEED=true` is explicitly set.
+- **Demo account buttons are opt-in.** When `Demo:Enabled=true` and a non-empty
+  `Demo:Password` are configured for a fictional portfolio deployment, the login
+  page lists four demo accounts and accepts one-click sign-in. The password stays
+  server-side, the POST is antiforgery-protected and rate-limited, and the feature
+  is hidden by default. Never enable it on a deployment containing real data.
 
 ## Session and transport
 

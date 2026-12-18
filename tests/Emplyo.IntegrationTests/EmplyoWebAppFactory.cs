@@ -28,6 +28,8 @@ public class EmplyoWebAppFactory : WebApplicationFactory<Program>
     public string ConnectionString { get; private set; } = string.Empty;
     public int AuthRateLimitPerMinute { get; init; } = 100_000;
     public int SecurityStampValidationMinutes { get; init; } = 60;
+    public bool DemoEnabled { get; init; }
+    public string? DemoPassword { get; init; }
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _initialized;
@@ -39,7 +41,9 @@ public class EmplyoWebAppFactory : WebApplicationFactory<Program>
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Security:AuthRateLimitPerMinute"] = AuthRateLimitPerMinute.ToString(),
-                ["Security:SecurityStampValidationMinutes"] = SecurityStampValidationMinutes.ToString()
+                ["Security:SecurityStampValidationMinutes"] = SecurityStampValidationMinutes.ToString(),
+                ["Demo:Enabled"] = DemoEnabled.ToString(),
+                ["Demo:Password"] = DemoPassword ?? string.Empty
             }));
 
         var baseConnection = Environment.GetEnvironmentVariable("EMPLYO_TEST_CONNECTION") ?? ReadConnectionFromSecretsFile();
