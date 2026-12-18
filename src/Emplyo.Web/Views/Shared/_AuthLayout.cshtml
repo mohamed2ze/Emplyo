@@ -14,17 +14,28 @@
     <link rel="stylesheet" href="~/css/emplyo.css" asp-append-version="true" />
 </head>
 <body>
-    <div class="auth-wrap">
-        <div class="auth-card">
-            <div class="auth-card__head">
-                <img src="~/img/emplyo-banner.png" alt="Emplyo" class="auth-banner" />
-                <h1 class="h4 mb-1">@(ViewData["Heading"] ?? "Sign in")</h1>
-                <p class="text-muted mb-0">@(ViewData["Subheading"] ?? "Use your work email and password.")</p>
+    <div class="auth-shell">
+        <aside class="auth-brand">
+            <img src="~/img/emplyo-banner.png" alt="Emplyo" class="auth-brand__banner" />
+            <div class="auth-brand__copy">
+                <h2 class="auth-brand__title">People operations, in one place.</h2>
+                <p class="auth-brand__text">Employee records, attendance, leave, onboarding and reporting — together in one calm workspace.</p>
             </div>
-            <div class="auth-card__body">
-                @RenderBody()
+            <div class="auth-brand__art" aria-hidden="true">
+                <img src="~/img/illustrations/auth-illustration.png" alt="" />
             </div>
-        </div>
+        </aside>
+        <main class="auth-panel">
+            <div class="auth-card">
+                <div class="auth-card__head">
+                    <h1>@(ViewData["Heading"] ?? "Sign in")</h1>
+                    <p class="text-muted mb-0">@(ViewData["Subheading"] ?? "Use your work email and password.")</p>
+                </div>
+                <div class="auth-card__body">
+                    @RenderBody()
+                </div>
+            </div>
+        </main>
     </div>
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>

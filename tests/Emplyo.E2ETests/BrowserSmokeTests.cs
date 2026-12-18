@@ -109,6 +109,26 @@ public class BrowserSmokeTests
     }
 
     [Fact]
+    public async Task Login_and_not_found_pages_show_their_illustrations()
+    {
+        await using var context = await _fixture.Browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+
+        await page.GotoAsync($"{_fixture.BaseUrl}/Account/Login");
+        var loginArt = page.Locator(".auth-brand__art img");
+        await loginArt.WaitForAsync();
+        Assert.Equal("/img/illustrations/auth-illustration.png", await loginArt.GetAttributeAsync("src"));
+        Assert.True(await loginArt.EvaluateAsync<bool>("img => img.complete && img.naturalWidth > 0"));
+
+        await LoginAsync(page, "employee@emplyo.local", EmplyoE2EFixture.SeedPassword);
+        var response = await page.GotoAsync($"{_fixture.BaseUrl}/this-page-does-not-exist");
+        Assert.Equal(404, response?.Status);
+        var errorArt = page.Locator(".error-page__art");
+        Assert.Equal("/img/illustrations/error-404.png", await errorArt.GetAttributeAsync("src"));
+        Assert.True(await errorArt.EvaluateAsync<bool>("img => img.complete && img.naturalWidth > 0"));
+    }
+
+    [Fact]
     public async Task Key_pages_have_basic_accessibility_structure()
     {
         await using var context = await _fixture.Browser.NewContextAsync();

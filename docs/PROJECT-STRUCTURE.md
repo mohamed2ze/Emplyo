@@ -143,7 +143,8 @@ operations at startup. See [ARCHITECTURE.md](ARCHITECTURE.md).
 - `assets/` — high-resolution **branding sources** (README banner, 1254×1254
   icon source). Not part of the build.
 - `src/Emplyo.Web/wwwroot/img/` — optimized runtime copies of the branding
-  (e.g. 512×512 icon). Used by the application.
+  (e.g. 512×512 icon). Used by the application. `wwwroot/img/illustrations/`
+  holds the transparent vector-style login, 404 and 500 illustrations.
 - `src/Emplyo.Web/wwwroot/lib/` — **vendored, intentionally committed**
   frontend libraries (Bootstrap, Bootstrap Icons, jQuery + validation, Chart.js,
   self-hosted Inter font). Never edit by hand; update by replacing the vendored
