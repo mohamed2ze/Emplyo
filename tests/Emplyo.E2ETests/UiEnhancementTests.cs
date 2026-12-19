@@ -56,8 +56,10 @@ public class UiEnhancementTests
         var input = page.Locator("#global-search-input");
         await input.WaitForAsync();
         await input.FillAsync("Lena Haddad");
-        var option = page.Locator("#global-search-results [role='option']").Filter(new() { HasText = "Lena Haddad" });
+        var option = page.Locator("#global-search-results [role='option']")
+            .Filter(new() { HasText = "EMP-0003" });
         await option.WaitForAsync();
+        Assert.Contains("Lena Haddad", await option.InnerTextAsync());
 
         await page.Keyboard.PressAsync("ArrowDown");
         Assert.Equal("search-option-0", await input.GetAttributeAsync("aria-activedescendant"));
@@ -120,6 +122,7 @@ public class UiEnhancementTests
         Assert.Equal("password", await password.GetAttributeAsync("type"));
         Assert.Equal("false", await toggle.GetAttributeAsync("aria-pressed"));
 
+        await password.FocusAsync();
         await password.EvaluateAsync(@"el => {
             const ev = new KeyboardEvent('keydown', { key: 'a', bubbles: true });
             Object.defineProperty(ev, 'getModifierState', { value: key => key === 'CapsLock' });
