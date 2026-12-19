@@ -106,7 +106,7 @@ public class UiEnhancementTests
         var page = await context.NewPageAsync();
         await page.GotoAsync($"{_fixture.BaseUrl}/Account/Login");
 
-        var password = page.GetByLabel("Password");
+        var password = page.GetByLabel("Password", new PageGetByLabelOptions { Exact = true });
         await password.FillAsync("Secret123!");
         var toggle = page.GetByRole(AriaRole.Button, new() { Name = "Show password" });
         await toggle.ClickAsync();
@@ -151,7 +151,7 @@ public class UiEnhancementTests
     {
         await page.GotoAsync($"{_fixture.BaseUrl}/Account/Login");
         await page.GetByLabel("Email address").FillAsync(email);
-        await page.GetByLabel("Password").FillAsync(password);
+        await page.GetByLabel("Password", new PageGetByLabelOptions { Exact = true }).FillAsync(password);
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Sign in" }).ClickAsync();
         await page.WaitForURLAsync(new Regex($"{Regex.Escape(_fixture.BaseUrl)}/$"));
     }

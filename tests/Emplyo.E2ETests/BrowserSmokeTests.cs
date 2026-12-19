@@ -22,7 +22,7 @@ public class BrowserSmokeTests
         await page.WaitForURLAsync("**/Account/Login**");
         Assert.Equal("Sign in", await page.Locator("h1").InnerTextAsync());
         Assert.True(await page.GetByLabel("Email address").IsVisibleAsync());
-        Assert.True(await page.GetByLabel("Password").IsVisibleAsync());
+        Assert.True(await page.GetByLabel("Password", new PageGetByLabelOptions { Exact = true }).IsVisibleAsync());
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public class BrowserSmokeTests
     {
         await page.GotoAsync($"{_fixture.BaseUrl}/Account/Login");
         await page.GetByLabel("Email address").FillAsync(email);
-        await page.GetByLabel("Password").FillAsync(password);
+        await page.GetByLabel("Password", new PageGetByLabelOptions { Exact = true }).FillAsync(password);
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Sign in" }).ClickAsync();
         await page.WaitForURLAsync(new Regex($"{Regex.Escape(_fixture.BaseUrl)}/$"));
     }
