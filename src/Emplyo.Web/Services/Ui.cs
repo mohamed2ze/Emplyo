@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Emplyo.Domain.Enums;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
@@ -6,10 +8,131 @@ namespace Emplyo.Web.Services;
 
 public static class Ui
 {
+    private static readonly HashSet<string> Acronyms = new(StringComparer.OrdinalIgnoreCase) { "id", "url", "ip", "api", "csv", "pdf" };
+
     public static string Humanize(Enum value)
     {
         var text = value.ToString();
         return string.Concat(text.Select((c, i) => i > 0 && char.IsUpper(c) ? " " + c : c.ToString()));
+    }
+
+    /// <summary>Converts identifiers such as <c>ClockIn</c> or <c>clock_in</c> to "Clock in".</summary>
+    public static string HumanizeIdentifier(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        var text = value.Trim();
+        text = Regex.Replace(text, "(?<=[a-z0-9])([A-Z])", " $1");
+        text = Regex.Replace(text, "(?<=[A-Z])([A-Z][a-z])", " $1");
+        var tokens = Regex.Split(text, "[^A-Za-z0-9]+")
+            .Where(t => !string.IsNullOrEmpty(t))
+            .Select(NormalizeToken)
+            .ToList();
+        if (tokens.Count == 0) return string.Empty;
+        tokens[0] = CapitalizeToken(tokens[0]);
+        return string.Join(" ", tokens);
+    }
+
+    /// <summary>Formats dotted audit actions such as <c>Attendance.ClockIn</c> as "Attendance · Clock in".</summary>
+    public static string HumanizeAction(string? action)
+    {
+        if (string.IsNullOrWhiteSpace(action)) return "—";
+        var parts = action.Split(new[] { '.', ':' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0) return "—";
+        return string.Join(" · ", parts.Select(HumanizeIdentifier).Where(p => p.Length > 0));
+    }
+
+    /// <summary>Formats settings keys such as <c>Organization.Name</c> as "Organization name".</summary>
+    public static string HumanizeKey(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return "—";
+        return HumanizeIdentifier(key.Replace('.', ' ').Replace(':', ' ').Replace('_', ' '));
+    }
+
+    /// <summary>Renders audit metadata (JSON or semicolon-delimited key/value pairs) as readable labels.</summary>
+    public static string HumanizeMetadata(string? metadata)
+    {
+        if (string.IsNullOrWhiteSpace(metadata)) return "—";
+        var trimmed = metadata.Trim();
+
+        if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(trimmed);
+                var json = FormatJson(doc.RootElement);
+                if (!string.IsNullOrWhiteSpace(json)) return json;
+            }
+            catch (JsonException)
+            {
+                // Fall through to the key/value parser.
+            }
+        }
+
+        if (trimmed.Contains('=') || trimmed.Contains(';'))
+        {
+            var parts = trimmed.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var formatted = new List<string>(parts.Length);
+            foreach (var part in parts)
+            {
+                var separator = part.IndexOf('=');
+                if (separator > 0)
+                {
+                    var key = HumanizeKey(part[..separator]);
+                    var value = part[(separator + 1)..].Trim();
+                    formatted.Add($"{key}: {value}");
+                }
+                else
+                {
+                    formatted.Add(part);
+                }
+            }
+            if (formatted.Count > 0) return string.Join(" · ", formatted);
+        }
+
+        return trimmed;
+    }
+
+    private static string FormatJson(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var parts = new List<string>();
+            foreach (var property in element.EnumerateObject())
+            {
+                parts.Add($"{HumanizeKey(property.Name)}: {FormatJsonValue(property.Value)}");
+            }
+            return string.Join(" · ", parts);
+        }
+
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            return string.Join(", ", element.EnumerateArray().Select(FormatJsonValue));
+        }
+
+        return FormatJsonValue(element);
+    }
+
+    private static string FormatJsonValue(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString() ?? "—",
+        JsonValueKind.Number => value.GetRawText(),
+        JsonValueKind.True => "Yes",
+        JsonValueKind.False => "No",
+        JsonValueKind.Null => "—",
+        _ => value.GetRawText()
+    };
+
+    private static string NormalizeToken(string token)
+    {
+        if (token.Length > 1 && token.All(char.IsUpper)) return token;
+        var lower = token.ToLowerInvariant();
+        return Acronyms.Contains(lower) ? lower.ToUpperInvariant() : lower;
+    }
+
+    private static string CapitalizeToken(string token)
+    {
+        if (token.Length == 0 || (token.Length > 1 && token.All(char.IsUpper))) return token;
+        return char.ToUpperInvariant(token[0]) + token[1..];
     }
 
     public static IEnumerable<SelectListItem> Options<TEnum>(Func<TEnum, string>? label = null)

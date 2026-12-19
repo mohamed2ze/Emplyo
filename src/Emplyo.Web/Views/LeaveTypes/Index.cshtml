@@ -2,13 +2,14 @@
 @{ ViewData["Title"] = "Leave types"; }
 <div class="page-head">
     <div class="page-head__text"><h1>Leave types</h1><p>Configure the leave categories available to employees.</p></div>
-    <div class="page-head__actions"><a class="btn btn-primary" asp-action="Create"><i class="bi bi-plus-lg"></i> Add leave type</a></div>
+    <div class="page-head__actions"><a class="btn btn-primary" asp-action="Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add leave type</a></div>
 </div>
 <div class="card"><div class="card__body p-0">
     @if (Model.Any())
     {
         <div class="table-wrap"><table class="data-table">
-            <thead><tr><th>Name</th><th class="num">Annual entitlement</th><th>Paid</th><th>Approval</th><th>Status</th><th class="num">Requests</th><th class="text-end">Actions</th></tr></thead>
+            <caption class="visually-hidden">Configured leave types</caption>
+            <thead><tr><th scope="col">Name</th><th scope="col" class="num">Annual entitlement</th><th scope="col">Paid</th><th scope="col">Approval</th><th scope="col">Status</th><th scope="col" class="num">Requests</th><th scope="col" class="text-end">Actions</th></tr></thead>
             <tbody>
             @foreach (var t in Model)
             {
@@ -19,11 +20,11 @@
                     <td>@(t.RequiresApproval ? "Required" : "Automatic")</td>
                     <td>@Html.Raw(Ui.ActiveBadge(t.IsActive))</td>
                     <td class="num">@t.RequestCount</td>
-                    <td><div class="table-actions"><a class="btn btn-secondary btn-sm" asp-action="Edit" asp-route-id="@t.Id"><i class="bi bi-pencil"></i></a></div></td>
+                    <td><div class="table-actions"><a class="btn btn-secondary btn-sm" asp-action="Edit" asp-route-id="@t.Id" aria-label="Edit @t.Name"><i class="bi bi-pencil" aria-hidden="true"></i></a></div></td>
                 </tr>
             }
             </tbody>
         </table></div>
     }
-    else { <div class="empty"><i class="bi bi-tags"></i><h4>No leave types</h4><p>Add a leave type so employees can request leave.</p></div> }
+    else { <div class="empty"><i class="bi bi-tags" aria-hidden="true"></i><h4>No leave types</h4><p>Add a leave type so employees can request leave.</p></div> }
 </div></div>

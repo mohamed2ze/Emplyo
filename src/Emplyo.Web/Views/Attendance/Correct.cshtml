@@ -14,7 +14,7 @@
     </div>
 </div>
 
-<form asp-action="Correct" method="post">
+<form asp-action="Correct" method="post" data-dirty-guard>
     <input type="hidden" name="id" value="@recordId" />
     <div class="card">
         <div class="card__body">
@@ -52,9 +52,9 @@
                 </div>
             </div>
         </div>
-        <div class="card__foot">
+        <div class="card__foot form-actions-sticky">
             <a class="btn btn-secondary" asp-action="Index">Cancel</a><span class="spacer"></span>
-            <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i> Save record</button>
+            <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save record</button>
         </div>
     </div>
 </form>

@@ -42,6 +42,12 @@ administration.
 
 - **Dashboards** tailored to Administrator, HR Manager, and Employee roles using
   real data and charts.
+- **Global quick search** (`Ctrl/Cmd+K`) with role-scoped results for pages,
+  employees (HR/administrators), and the signed-in employee's leave requests.
+- **Accessible, responsive interface** — off-canvas mobile navigation, native
+  confirmation dialogs and toasts, keyboard-navigable tables and filters, sticky
+  form actions, password visibility toggle, and WebP illustrations with PNG
+  fallbacks.
 - **Employee management** — rich profiles, search, filters, sorting, server-side
   pagination, status lifecycle, profile photos, and employment history.
 - **Departments & positions** — organizational structure, department heads, and

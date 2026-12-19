@@ -2,8 +2,8 @@
 <div class="page-head">
     <div class="page-head__text"><h1>My profile</h1><p>Your personal and employment information.</p></div>
     <div class="page-head__actions">
-        <a class="btn btn-secondary" asp-action="EditContact"><i class="bi bi-pencil"></i> Update my information</a>
-        <a class="btn btn-secondary" asp-action="ChangePassword"><i class="bi bi-key"></i> Change password</a>
+        <a class="btn btn-secondary" asp-action="EditContact"><i class="bi bi-pencil" aria-hidden="true"></i> Update my information</a>
+        <a class="btn btn-secondary" asp-action="ChangePassword"><i class="bi bi-key" aria-hidden="true"></i> Change password</a>
     </div>
 </div>
 
@@ -13,7 +13,7 @@
             <span class="avatar lg mb-3 mx-auto">
                 @if (!string.IsNullOrEmpty(Model.ProfilePhotoPath))
                 {
-                    <img src="@Url.Action("Photo", "Employees", new { id = Model.Id })" alt="" />
+                    <img src="@Url.Action("Photo", "Employees", new { id = Model.Id })" alt="" width="64" height="64" decoding="async" />
                 }
                 else { @Ui.Initials(Model.FullName) }
             </span>
@@ -23,7 +23,7 @@
             <form asp-action="UploadPhoto" method="post" enctype="multipart/form-data" class="mt-3"
                   data-confirm="@(!string.IsNullOrEmpty(Model.ProfilePhotoPath) ? "Replace the current profile photo?" : null)">
                 <input type="file" name="photo" accept=".jpg,.jpeg,.png,.webp" class="form-control form-control-sm mb-2" />
-                <button class="btn btn-secondary btn-sm w-100 justify-content-center" type="submit"><i class="bi bi-upload"></i> Change photo</button>
+                <button class="btn btn-secondary btn-sm w-100 justify-content-center" type="submit"><i class="bi bi-upload" aria-hidden="true"></i> Change photo</button>
             </form>
         </div>
     </div>

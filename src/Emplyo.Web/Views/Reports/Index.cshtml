@@ -9,17 +9,26 @@
     var statusSummary = ViewBag.StatusSummary as IReadOnlyList<StatusSummaryDto> ?? new List<StatusSummaryDto>();
     var recentHires = ViewBag.RecentHires as IReadOnlyList<RecentHireDto> ?? new List<RecentHireDto>();
     var leaveUtil = ViewBag.LeaveUtilization as IReadOnlyList<LeaveUtilizationDto> ?? new List<LeaveUtilizationDto>();
+    var chartLabels = headcount.Select(h => h.DepartmentName).ToList();
+    var chartValues = headcount.Select(h => h.TotalCount).ToList();
+    var headcountSummary = chartLabels.Count == 0
+        ? "No headcount data."
+        : "Horizontal bar chart of headcount by department: " + string.Join(", ", chartLabels.Zip(chartValues, (label, value) => $"{label} {value}"));
+    var asOf = Tz.ToLocal(DateTime.UtcNow).ToString("dd MMM yyyy HH:mm");
 }
 <div class="page-head">
-    <div class="page-head__text"><h1>Reports</h1><p>Headcount, leave and attendance reports with CSV export.</p></div>
+    <div class="page-head__text">
+        <h1>Reports</h1>
+        <p>Headcount, leave and attendance reports with CSV export. <span class="text-muted">· @year · As of @asOf (@Tz.Get().Id)</span></p>
+    </div>
     <div class="page-head__actions">
-        <a class="btn btn-secondary" asp-action="ExportEmployees"><i class="bi bi-filetype-csv"></i> Employee directory</a>
-        <a class="btn btn-secondary" asp-action="ExportHeadcount"><i class="bi bi-filetype-csv"></i> Headcount</a>
+        <a class="btn btn-secondary" asp-action="ExportEmployees"><i class="bi bi-filetype-csv" aria-hidden="true"></i> Employee directory</a>
+        <a class="btn btn-secondary" asp-action="ExportHeadcount"><i class="bi bi-filetype-csv" aria-hidden="true"></i> Headcount</a>
     </div>
 </div>
 
 <div class="card"><div class="card__body">
-    <form method="get" asp-action="Index" class="toolbar">
+    <form method="get" asp-action="Index" class="toolbar" role="search" aria-label="Report filters">
         <div class="field field--narrow"><label for="year">Year</label><input id="year" name="year" type="number" value="@year" class="form-control" /></div>
         <div class="field grow">
             <label for="departmentId">Department (leave utilization)</label>
@@ -28,8 +37,8 @@
                 @foreach (var d in departments) { <option value="@d.Id" selected="@(departmentId == d.Id)">@d.Name</option> }
             </select>
         </div>
-        <button class="btn btn-primary" type="submit"><i class="bi bi-funnel"></i> Apply</button>
-        <a class="btn btn-secondary" asp-action="Attendance"><i class="bi bi-clock-history"></i> Attendance report</a>
+        <button class="btn btn-primary" type="submit" aria-label="Apply report filters"><i class="bi bi-funnel" aria-hidden="true"></i> Apply</button>
+        <a class="btn btn-secondary" asp-action="Attendance"><i class="bi bi-clock-history" aria-hidden="true"></i> Attendance report</a>
     </form>
 </div></div>
 
@@ -39,9 +48,26 @@
         <div class="card__body">
             @if (headcount.Any())
             {
-                <div class="chart-box"><canvas data-chart="bar" data-chart-labels="@System.Text.Json.JsonSerializer.Serialize(headcount.Select(h => h.DepartmentName))" data-chart-values="@System.Text.Json.JsonSerializer.Serialize(headcount.Select(h => h.TotalCount))"></canvas></div>
+                <div class="chart-box">
+                    <canvas data-chart="bar" data-chart-index-axis="y" data-chart-labels="@System.Text.Json.JsonSerializer.Serialize(chartLabels)" data-chart-values="@System.Text.Json.JsonSerializer.Serialize(chartValues)" role="img" aria-label="@headcountSummary"></canvas>
+                </div>
+                <details class="mt-3">
+                    <summary class="small">View data table</summary>
+                    <div class="table-wrap mt-2">
+                        <table class="data-table">
+                            <caption class="visually-hidden">Headcount by department</caption>
+                            <thead><tr><th scope="col">Department</th><th scope="col" class="num">Employees</th></tr></thead>
+                            <tbody>
+                            @for (var i = 0; i < chartLabels.Count; i++)
+                            {
+                                <tr><td>@chartLabels[i]</td><td class="num">@chartValues[i]</td></tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
             }
-            else { <div class="empty"><p class="mb-0">No headcount data.</p></div> }
+            else { <div class="empty"><i class="bi bi-bar-chart-line" aria-hidden="true"></i><p class="mb-0">No headcount data.</p></div> }
         </div>
     </div>
     <div class="card">
@@ -51,7 +77,8 @@
             {
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>Status</th><th class="num">Employees</th></tr></thead>
+                        <caption class="visually-hidden">Employees by employment status</caption>
+                        <thead><tr><th scope="col">Status</th><th scope="col" class="num">Employees</th></tr></thead>
                         <tbody>
                         @foreach (var s in statusSummary)
                         {
@@ -61,7 +88,7 @@
                     </table>
                 </div>
             }
-            else { <div class="empty"><img class="empty__art" src="~/img/illustrations/no_results_reports.png" alt="" /><p class="mb-0">No employee records yet.</p></div> }
+            else { <div class="empty"><picture><source srcset="~/img/illustrations/no_results_reports.webp" type="image/webp" /><img src="~/img/illustrations/no_results_reports.png" class="empty__art" alt="" width="384" height="384" loading="lazy" decoding="async" /></picture><p class="mb-0">No employee records yet.</p></div> }
         </div>
     </div>
 </div>
@@ -72,7 +99,8 @@
         @if (leaveUtil.Any())
         {
             <div class="table-wrap"><table class="data-table">
-                <thead><tr><th>Employee</th><th>Department</th><th>Leave type</th><th class="num">Entitlement</th><th class="num">Used</th><th class="num">Remaining</th></tr></thead>
+                <caption class="visually-hidden">Leave utilization for @year</caption>
+                <thead><tr><th scope="col">Employee</th><th scope="col">Department</th><th scope="col">Leave type</th><th scope="col" class="num">Entitlement</th><th scope="col" class="num">Used</th><th scope="col" class="num">Remaining</th></tr></thead>
                 <tbody>
                 @foreach (var l in leaveUtil)
                 {
@@ -88,7 +116,7 @@
                 </tbody>
             </table></div>
         }
-        else { <div class="empty"><p class="mb-0">No leave balances for this selection.</p></div> }
+        else { <div class="empty"><i class="bi bi-calendar2-check" aria-hidden="true"></i><p class="mb-0">No leave balances for this selection.</p></div> }
     </div>
 </div>
 
@@ -98,7 +126,8 @@
         @if (recentHires.Any())
         {
             <div class="table-wrap"><table class="data-table">
-                <thead><tr><th>Employee</th><th>Department</th><th>Position</th><th>Hire date</th><th>Status</th></tr></thead>
+                <caption class="visually-hidden">Recently hired employees</caption>
+                <thead><tr><th scope="col">Employee</th><th scope="col">Department</th><th scope="col">Position</th><th scope="col">Hire date</th><th scope="col">Status</th></tr></thead>
                 <tbody>
                 @foreach (var h in recentHires)
                 {
@@ -113,6 +142,6 @@
                 </tbody>
             </table></div>
         }
-        else { <div class="empty"><p class="mb-0">No hires recorded.</p></div> }
+        else { <div class="empty"><i class="bi bi-person-plus" aria-hidden="true"></i><p class="mb-0">No hires recorded.</p></div> }
     </div>
 </div>

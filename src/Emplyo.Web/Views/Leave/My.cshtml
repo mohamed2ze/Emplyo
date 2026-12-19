@@ -4,7 +4,7 @@
 }
 <div class="page-head">
     <div class="page-head__text"><h1>My leave</h1><p>Your leave balances and request history.</p></div>
-    <div class="page-head__actions"><a class="btn btn-primary" asp-action="Create"><i class="bi bi-calendar-plus"></i> Request leave</a></div>
+    <div class="page-head__actions"><a class="btn btn-primary" asp-action="Create"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Request leave</a></div>
 </div>
 
 <div class="stat-grid mb-4">
@@ -13,7 +13,7 @@
         foreach (var b in balances)
         {
             <div class="stat">
-                <div class="stat__icon teal"><i class="bi bi-calendar2-check"></i></div>
+                <div class="stat__icon teal"><i class="bi bi-calendar2-check" aria-hidden="true"></i></div>
                 <div>
                     <div class="stat__value">@b.Remaining.ToString("0.#")</div>
                     <div class="stat__label">@b.LeaveTypeName · @b.Used.ToString("0.#") used of @b.Entitlement.ToString("0.#")</div>
@@ -34,7 +34,8 @@
         {
             <div class="table-wrap">
                 <table class="data-table">
-                    <thead><tr><th>Type</th><th>Dates</th><th class="num">Days</th><th>Status</th><th>Requested</th><th class="text-end">Actions</th></tr></thead>
+                    <caption class="visually-hidden">Your leave request history</caption>
+                    <thead><tr><th scope="col">Type</th><th scope="col">Dates</th><th scope="col" class="num">Days</th><th scope="col">Status</th><th scope="col">Requested</th><th scope="col" class="text-end">Actions</th></tr></thead>
                     <tbody>
                     @foreach (var l in Model.Items)
                     {
@@ -43,14 +44,14 @@
                             <td>@l.StartDate.ToString("dd MMM") – @l.EndDate.ToString("dd MMM yyyy")</td>
                             <td class="num">@l.TotalDays.ToString("0.#")</td>
                             <td>@Html.Raw(Ui.LeaveStatusBadge(l.Status))</td>
-                            <td class="text-muted">@l.CreatedAtUtc.ToString("dd MMM yyyy")</td>
-                            <td><div class="table-actions"><a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@l.Id"><i class="bi bi-eye"></i></a></div></td>
+                            <td class="text-muted">@Tz.ToLocal(l.CreatedAtUtc).ToString("dd MMM yyyy")</td>
+                            <td><div class="table-actions"><a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@l.Id" aria-label="View @l.LeaveTypeName leave request"><i class="bi bi-eye" aria-hidden="true"></i></a></div></td>
                         </tr>
                     }
                     </tbody>
                 </table>
             </div>
         }
-        else { <div class="empty"><img class="empty__art" src="~/img/illustrations/leave_and_attendance.png" alt="" /><h4>No leave requests yet</h4><p>You have not requested leave this year.</p><a class="btn btn-primary" asp-action="Create">Request leave</a></div> }
+        else { <div class="empty"><picture><source srcset="~/img/illustrations/leave_and_attendance.webp" type="image/webp" /><img src="~/img/illustrations/leave_and_attendance.png" class="empty__art" alt="" width="384" height="384" loading="lazy" decoding="async" /></picture><h4>No leave requests yet</h4><p>You have not requested leave this year.</p><a class="btn btn-primary" asp-action="Create">Request leave</a></div> }
     </div>
 </div>

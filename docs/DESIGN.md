@@ -603,6 +603,12 @@ Most pages should follow this hierarchy:
 
 Consistency in page structure reduces the effort required to learn new modules.
 
+### Implementation notes
+
+- Use `<main id="main-content" class="content page-stack">`. `.page-stack` applies the `--space-5` vertical rhythm to direct children and resets margins on page headers and adjacent cards so spacing is never doubled. Screens should not repeat the page title in the top bar.
+- The first focusable element in the application shell is the skip link (`Skip to main content`), which targets `#main-content`.
+- On viewports up to 992 px the sidebar is an off-canvas panel. While closed it is `inert` and `aria-hidden="true"`; the top-bar toggle exposes `aria-expanded` and an accessible label, opens the panel with focus on the first link, and Escape or a backdrop click closes it and returns focus to the toggle. On desktop the sidebar is always available. Toasts in normal document flow are not given extra top spacing by `.page-stack`.
+
 ---
 
 # 8. Responsive Design
@@ -656,6 +662,13 @@ On mobile:
 Do not simply shrink the desktop layout to fit a mobile screen.
 
 The interface should reorganize itself according to the available space.
+
+Implementation details:
+
+- Tables with `.data-table--stack` switch to labelled record cards at 768 px and below; each body cell supplies `data-label` and the table header is visually hidden while remaining available to assistive technology.
+- A `.table-wrap` only becomes a keyboard-focusable scroll region (`tabindex="0"`, `role="region"` plus a label) when it actually overflows; `.table-scroll-hint` explains horizontal scrolling at narrower widths.
+- At 992 px and below, primary touch controls (buttons, icon buttons, navigation toggle, pagination, toast close, password toggle) are at least 44 × 44 px, inputs use at least 16 px text to avoid iOS zoom, and the sticky form action bar stays reachable at the bottom of the viewport.
+- `prefers-reduced-motion` disables transitions and animations.
 
 ---
 
@@ -997,7 +1010,7 @@ Badges communicate compact information.
 | On Leave | `#FEF3C7` | `#92400E` |
 | Draft | `#F2F4F7` | `#475467` |
 
-The same status must have the same appearance across the dashboard, employee profiles, attendance records, and approval pages.
+The same status must have the same appearance across the dashboard, employee profiles, attendance records, and approval pages. In CSS, `.badge-status.is-pending` uses the info blue above — pending items are never styled as warnings.
 
 ---
 
@@ -1109,6 +1122,15 @@ Include a **Clear All** action when multiple filters are active.
 
 When users navigate between pages, preserve filter state where it improves the workflow.
 
+Applied filters render as removable chips (`.filter-chip`) alongside a `Clear filters` action, while the underlying form controls stay in place. Sorting headers are links that preserve active filters and expose `aria-sort` on the current column.
+
+### 16.4 Global search
+
+- `Ctrl+K` / `Cmd+K` or the top-bar search trigger opens the `#global-search` native `<dialog>`.
+- The search field is a combobox (`role="combobox"`, `aria-expanded`, `aria-controls`, `aria-activedescendant`, `aria-autocomplete="list"`) that drives `#global-search-results` (`role="listbox"`). Results are grouped under presentational headings and announced through `#global-search-status`.
+- Arrow keys move the active option, Enter opens it, and Escape closes the dialog and restores focus. Closing clears stale results; opening starts a fresh query.
+- Queries are debounced (220 ms), cancel in-flight requests with `AbortController`, and are capped at 20 results. `GET /Search?q=` requires authentication and returns JSON scoped by role: HR/administrators can find employees and leave requests; employees only find their own leave requests and their personal/company navigation (never admin or HR pages).
+
 ---
 
 # 17. Modals, Dialogs, and Drawers
@@ -1170,6 +1192,12 @@ Examples:
 
 Drawers should not become a substitute for well-organized full pages.
 
+### 17.5 Confirmation dialog (implementation)
+
+- Consequential POST actions mark the form or submitting button with `data-confirm="..."`; optional modifiers are `data-confirm-ok`, `data-confirm-title`, and `data-confirm-unchecked` (for destructive actions triggered when a checkbox is unchecked, such as deactivating a user).
+- Confirmation uses the native `<dialog id="confirm-dialog">` rendered in `_Layout.cshtml` — never `window.confirm`. Cancel receives initial focus, Escape cancels without submitting, and confirming resubmits with the original submitter. If `<dialog>` is unsupported the form submits normally.
+- Forms that edit data add `data-dirty-guard`. Unsaved changes warn before unload; the guard only clears when a submit is not prevented (so cancelling a confirmation or failing validation keeps the warning active).
+
 ---
 
 # 18. Notifications and Toast Messages
@@ -1222,6 +1250,12 @@ Recommended style:
 - Make notifications accessible to assistive technologies.
 - Do not use transient notifications as the only place where critical information appears.
 - Give users sufficient time to read important messages.
+
+Implementation notes:
+
+- `.toast-stack` is an `aria-live="polite"` region. Success, warning, and info toasts use `role="status"` and auto-dismiss after 8 seconds; errors use `role="alert"` and persist until dismissed.
+- Identical visible messages are deduplicated and restart their timer. Timers pause while the pointer or keyboard focus is over the toast.
+- Each toast has a labeled dismiss button; server feedback comes from `TempData["Success" | "Error" | "Warning" | "Info"]`, and client-side fetch flows use `showToast(message, kind)`.
 
 ---
 
@@ -1323,6 +1357,14 @@ Not every user role needs every section.
 - Reserve semantic colors for meaningful statuses.
 - Keep chart legends, labels, and units readable.
 - Provide a table or text alternative for important chart information.
+
+Implementation notes:
+
+- Dashboard KPI cards are links to the filtered list they summarize, and the page header states the reporting period ("As of …") with the active IANA time zone.
+- Department/category rankings use horizontal bars (`data-chart-index-axis="y"`, no axis-label rotation); only status breakdowns use a doughnut.
+- Status-based series use fixed semantic colors (`Active` green, `Pending` amber, `OnLeave` blue, `Suspended` red, `Terminated` neutral) via `data-chart-colors`; other charts share the recommended palette.
+- Every chart canvas has `role="img"` with a text summary in `aria-label`, and each chart is followed by a `<details>` "View data table" containing a captioned, scoped data table.
+- Audit activity timestamps are rendered in the configured time zone and action identifiers are humanized (`Attendance · Clock in`).
 
 ---
 
@@ -1627,6 +1669,17 @@ Provide:
 Aim for touch targets around 44 × 44 CSS pixels on mobile where practical.
 
 Compact desktop controls may use smaller visual dimensions, but interactive controls should remain usable.
+
+## 27.5 Implementation checklist
+
+- **Focus:** interactive controls show a 3 px brand-primary focus ring with a soft halo; `.skip-link` appears on focus; `:focus-visible` is not suppressed.
+- **Icon-only controls:** icon-only links and buttons have an `aria-label` naming the action and item (for example, "Edit Annual Leave"); decorative icons use `aria-hidden="true"`.
+- **Tables:** every data table has a `<caption>` (visually hidden when a heading already labels it) and `scope="col"` headers; sortable headers expose `aria-sort` and links keep current filters.
+- **Forms:** required fields are marked visually and semantically; `.validation` messages are wired to inputs with `aria-invalid="true"` and `aria-describedby` as they appear; long forms have a sticky action bar. Time fields use `<input type="time">`; the Settings time zone field offers IANA names from `TimeZoneInfo.GetSystemTimeZones()`.
+- **Leave requests:** the create form previews working days and remaining balance from the server (`GET /Leave/Preview`), restricts dates consistently with server validation, and requires a reason before rejecting.
+- **Images:** use `<picture>` with a WebP `<source>` and PNG fallback for static illustrations, include intrinsic `width`/`height`, `decoding="async"`, and `loading="lazy"` for below-the-fold/empty-state art. `assets/` remains source-only; optimized runtime files live in `wwwroot/img/`.
+- **Sign-in:** the password field has a show/hide toggle (`aria-pressed`, updated `aria-label`) and a Caps Lock hint announced visually next to the field.
+- **Time values:** display UTC timestamps converted with `Tz.ToLocal(...)`; clock-in/out times are formatted in the organization's time zone and update without a page reload using the CSRF token from `<meta name="csrf-token">`.
 
 ---
 

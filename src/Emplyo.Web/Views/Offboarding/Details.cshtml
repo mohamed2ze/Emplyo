@@ -10,11 +10,11 @@
         <p>Departure date @Model.DepartureDate.ToString("dd MMM yyyy") · @Html.Raw(Ui.OffboardingStatusBadge(Model.Status))</p>
     </div>
     <div class="page-head__actions">
-        <a class="btn btn-secondary" asp-controller="Employees" asp-action="Details" asp-route-id="@Model.EmployeeId"><i class="bi bi-person"></i> Employee profile</a>
+        <a class="btn btn-secondary" asp-controller="Employees" asp-action="Details" asp-route-id="@Model.EmployeeId"><i class="bi bi-person" aria-hidden="true"></i> Employee profile</a>
         @if (Model.Status != OffboardingStatus.Completed)
         {
-            <form asp-action="Complete" asp-route-id="@Model.CaseId" method="post" data-confirm="Complete offboarding? The employee will be marked as terminated.">
-                <button class="btn btn-danger" type="submit"><i class="bi bi-flag"></i> Complete offboarding</button>
+            <form asp-action="Complete" asp-route-id="@Model.CaseId" method="post" data-confirm="Complete offboarding? The employee will be marked as terminated." data-confirm-ok="Complete offboarding">
+                <button class="btn btn-danger" type="submit"><i class="bi bi-flag" aria-hidden="true"></i> Complete offboarding</button>
             </form>
         }
     </div>
@@ -47,7 +47,8 @@
         @if (Model.Tasks.Any())
         {
             <div class="table-wrap"><table class="data-table">
-                <thead><tr><th>Task</th><th>Due</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+                <caption class="visually-hidden">Offboarding tasks for @Model.EmployeeName</caption>
+                <thead><tr><th scope="col">Task</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col" class="text-end">Actions</th></tr></thead>
                 <tbody>
                 @foreach (var t in Model.Tasks)
                 {
@@ -61,7 +62,7 @@
                                 <form asp-action="SetTaskStatus" asp-route-id="@Model.CaseId" method="post">
                                     <input type="hidden" name="taskId" value="@t.Id" />
                                     <input type="hidden" name="status" value="@TaskItemStatus.Completed" />
-                                    <button class="btn btn-success btn-sm" type="submit"><i class="bi bi-check2"></i></button>
+                                    <button class="btn btn-success btn-sm" type="submit" aria-label="Mark @t.Title complete"><i class="bi bi-check2" aria-hidden="true"></i></button>
                                 </form>
                             }
                             else
@@ -69,7 +70,7 @@
                                 <form asp-action="SetTaskStatus" asp-route-id="@Model.CaseId" method="post">
                                     <input type="hidden" name="taskId" value="@t.Id" />
                                     <input type="hidden" name="status" value="@TaskItemStatus.Pending" />
-                                    <button class="btn btn-secondary btn-sm" type="submit"><i class="bi bi-arrow-counterclockwise"></i></button>
+                                    <button class="btn btn-secondary btn-sm" type="submit" aria-label="Reopen @t.Title"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
                                 </form>
                             }
                         </div></td>

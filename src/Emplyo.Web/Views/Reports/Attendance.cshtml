@@ -11,14 +11,14 @@
     <div class="page-head__text">
         <nav class="breadcrumb"><a asp-action="Index">Reports</a><span>/</span>Attendance</nav>
         <h1>Attendance report</h1>
-        <p>@from.ToString("dd MMM yyyy") – @to.ToString("dd MMM yyyy")</p>
+        <p>@from.ToString("dd MMM yyyy") – @to.ToString("dd MMM yyyy") <span class="text-muted">· Times shown in @Tz.Get().Id</span></p>
     </div>
     <div class="page-head__actions">
-        <a class="btn btn-secondary" asp-action="ExportAttendance" asp-route-from="@from.ToString("yyyy-MM-dd")" asp-route-to="@to.ToString("yyyy-MM-dd")" asp-route-departmentId="@departmentId"><i class="bi bi-filetype-csv"></i> Export CSV</a>
+        <a class="btn btn-secondary" asp-action="ExportAttendance" asp-route-from="@from.ToString("yyyy-MM-dd")" asp-route-to="@to.ToString("yyyy-MM-dd")" asp-route-departmentId="@departmentId"><i class="bi bi-filetype-csv" aria-hidden="true"></i> Export CSV</a>
     </div>
 </div>
 <div class="card"><div class="card__body">
-    <form method="get" asp-action="Attendance" class="toolbar">
+    <form method="get" asp-action="Attendance" class="toolbar" role="search" aria-label="Attendance report filters">
         <div class="field"><label for="from">From</label><input id="from" name="from" type="date" value="@from.ToString("yyyy-MM-dd")" class="form-control" /></div>
         <div class="field"><label for="to">To</label><input id="to" name="to" type="date" value="@to.ToString("yyyy-MM-dd")" class="form-control" /></div>
         <div class="field grow">
@@ -28,14 +28,16 @@
                 @foreach (var d in departments) { <option value="@d.Id" selected="@(departmentId == d.Id)">@d.Name</option> }
             </select>
         </div>
-        <button class="btn btn-primary" type="submit"><i class="bi bi-funnel"></i> Apply</button>
+        <button class="btn btn-primary" type="submit" aria-label="Apply attendance report filters"><i class="bi bi-funnel" aria-hidden="true"></i> Apply</button>
+        <a class="btn btn-ghost" asp-action="Attendance">Clear</a>
     </form>
 </div></div>
 <div class="card"><div class="card__body p-0">
     @if (Model.Any())
     {
         <div class="table-wrap"><table class="data-table">
-            <thead><tr><th>Employee</th><th>Department</th><th class="num">Present</th><th class="num">Late</th><th class="num">Absent</th><th class="num">Remote</th><th class="num">Hours</th></tr></thead>
+            <caption class="visually-hidden">Attendance summary by employee, @from.ToString("dd MMM yyyy") to @to.ToString("dd MMM yyyy")</caption>
+            <thead><tr><th scope="col">Employee</th><th scope="col">Department</th><th scope="col" class="num">Present</th><th scope="col" class="num">Late</th><th scope="col" class="num">Absent</th><th scope="col" class="num">Remote</th><th scope="col" class="num">Hours</th></tr></thead>
             <tbody>
             @foreach (var r in Model)
             {
@@ -52,5 +54,5 @@
             </tbody>
         </table></div>
     }
-    else { <div class="empty"><img class="empty__art" src="~/img/illustrations/leave_and_attendance.png" alt="" /><h4>No attendance data</h4><p>No records in the selected period.</p></div> }
+    else { <div class="empty"><picture><source srcset="~/img/illustrations/leave_and_attendance.webp" type="image/webp" /><img src="~/img/illustrations/leave_and_attendance.png" class="empty__art" alt="" width="384" height="384" loading="lazy" decoding="async" /></picture><h4>No attendance data</h4><p>No records in the selected period.</p><a class="btn btn-secondary" asp-action="Attendance">Clear filters</a></div> }
 </div></div>

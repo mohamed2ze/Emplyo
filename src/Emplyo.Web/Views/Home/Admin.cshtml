@@ -4,24 +4,55 @@
     var chartValues = Model.HeadcountByDepartment.Select(d => d.TotalCount).ToList();
     var statusLabels = Model.StatusSummary.Select(s => Ui.Humanize(s.Status)).ToList();
     var statusValues = Model.StatusSummary.Select(s => s.Count).ToList();
+    var statusColors = Model.StatusSummary.Select(s => s.Status switch
+    {
+        EmploymentStatus.Active => "#166534",
+        EmploymentStatus.Pending => "#D97706",
+        EmploymentStatus.OnLeave => "#2563EB",
+        EmploymentStatus.Suspended => "#B91C1C",
+        EmploymentStatus.Terminated => "#667085",
+        _ => "#667085"
+    }).ToList();
+    var headcountSummary = chartLabels.Count == 0
+        ? "No department headcount data."
+        : "Horizontal bar chart of headcount by department: " + string.Join(", ", chartLabels.Zip(chartValues, (label, value) => $"{label} {value}"));
+    var statusSummaryText = statusLabels.Count == 0
+        ? "No employment status data."
+        : "Doughnut chart of employment status: " + string.Join(", ", statusLabels.Zip(statusValues, (label, value) => $"{label} {value}"));
+    var asOf = Tz.ToLocal(DateTime.UtcNow).ToString("dd MMM yyyy HH:mm");
 }
 <div class="page-head">
     <div class="page-head__text">
         <h1>Administrator dashboard</h1>
-        <p>Headcount, leave and recent activity across the organization.</p>
+        <p>Headcount, leave and recent activity across the organization. <span class="text-muted">· As of @asOf (@Tz.Get().Id)</span></p>
     </div>
     <div class="page-head__actions">
-        <a class="btn btn-secondary" asp-controller="Reports" asp-action="Index"><i class="bi bi-bar-chart-line"></i> Reports</a>
-        <a class="btn btn-primary" asp-controller="Employees" asp-action="Create"><i class="bi bi-person-plus"></i> Add employee</a>
+        <a class="btn btn-secondary" asp-controller="Reports" asp-action="Index"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> Reports</a>
+        <a class="btn btn-primary" asp-controller="Employees" asp-action="Create"><i class="bi bi-person-plus" aria-hidden="true"></i> Add employee</a>
     </div>
 </div>
 
-<div class="stat-grid mb-4">
-    <div class="stat"><div class="stat__icon"><i class="bi bi-people"></i></div><div><div class="stat__value">@Model.TotalEmployees</div><div class="stat__label">Total employees</div></div></div>
-    <div class="stat"><div class="stat__icon green"><i class="bi bi-person-check"></i></div><div><div class="stat__value">@Model.ActiveEmployees</div><div class="stat__label">Active</div></div></div>
-    <div class="stat"><div class="stat__icon amber"><i class="bi bi-airplane"></i></div><div><div class="stat__value">@Model.OnLeaveCount</div><div class="stat__label">On leave</div></div></div>
-    <div class="stat"><div class="stat__icon teal"><i class="bi bi-diagram-3"></i></div><div><div class="stat__value">@Model.DepartmentCount</div><div class="stat__label">Departments</div></div></div>
-    <div class="stat"><div class="stat__icon amber"><i class="bi bi-hourglass-split"></i></div><div><div class="stat__value">@Model.PendingLeaveRequests</div><div class="stat__label">Pending leave</div></div></div>
+<div class="stat-grid">
+    <a class="stat" asp-controller="Employees" asp-action="Index">
+        <div class="stat__icon"><i class="bi bi-people" aria-hidden="true"></i></div>
+        <div><div class="stat__value">@Model.TotalEmployees</div><div class="stat__label">Total employees</div></div>
+    </a>
+    <a class="stat" asp-controller="Employees" asp-action="Index" asp-route-Status="Active">
+        <div class="stat__icon green"><i class="bi bi-person-check" aria-hidden="true"></i></div>
+        <div><div class="stat__value">@Model.ActiveEmployees</div><div class="stat__label">Active</div></div>
+    </a>
+    <a class="stat" asp-controller="Employees" asp-action="Index" asp-route-Status="OnLeave">
+        <div class="stat__icon amber"><i class="bi bi-airplane" aria-hidden="true"></i></div>
+        <div><div class="stat__value">@Model.OnLeaveCount</div><div class="stat__label">On leave</div></div>
+    </a>
+    <a class="stat" asp-controller="Departments" asp-action="Index">
+        <div class="stat__icon teal"><i class="bi bi-diagram-3" aria-hidden="true"></i></div>
+        <div><div class="stat__value">@Model.DepartmentCount</div><div class="stat__label">Departments</div></div>
+    </a>
+    <a class="stat" asp-controller="Leave" asp-action="Index" asp-route-Status="Pending">
+        <div class="stat__icon amber"><i class="bi bi-hourglass-split" aria-hidden="true"></i></div>
+        <div><div class="stat__value">@Model.PendingLeaveRequests</div><div class="stat__label">Pending leave</div></div>
+    </a>
 </div>
 
 <div class="grid-2">
@@ -30,9 +61,26 @@
         <div class="card__body">
             @if (Model.HeadcountByDepartment.Any())
             {
-                <div class="chart-box"><canvas data-chart="bar" data-chart-labels="@System.Text.Json.JsonSerializer.Serialize(chartLabels)" data-chart-values="@System.Text.Json.JsonSerializer.Serialize(chartValues)"></canvas></div>
+                <div class="chart-box">
+                    <canvas data-chart="bar" data-chart-index-axis="y" data-chart-labels="@System.Text.Json.JsonSerializer.Serialize(chartLabels)" data-chart-values="@System.Text.Json.JsonSerializer.Serialize(chartValues)" role="img" aria-label="@headcountSummary"></canvas>
+                </div>
+                <details class="mt-3">
+                    <summary class="small">View data table</summary>
+                    <div class="table-wrap mt-2">
+                        <table class="data-table">
+                            <caption class="visually-hidden">Headcount by department</caption>
+                            <thead><tr><th scope="col">Department</th><th scope="col" class="num">Employees</th></tr></thead>
+                            <tbody>
+                            @for (var i = 0; i < chartLabels.Count; i++)
+                            {
+                                <tr><td>@chartLabels[i]</td><td class="num">@chartValues[i]</td></tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
             }
-            else { <div class="empty"><i class="bi bi-diagram-3"></i><p class="mb-0">No departments have been created yet.</p></div> }
+            else { <div class="empty"><i class="bi bi-diagram-3" aria-hidden="true"></i><p class="mb-0">No departments have been created yet.</p></div> }
         </div>
     </div>
     <div class="card">
@@ -40,9 +88,26 @@
         <div class="card__body">
             @if (Model.TotalEmployees > 0)
             {
-                <div class="chart-box"><canvas data-chart="doughnut" data-chart-labels="@System.Text.Json.JsonSerializer.Serialize(statusLabels)" data-chart-values="@System.Text.Json.JsonSerializer.Serialize(statusValues)"></canvas></div>
+                <div class="chart-box">
+                    <canvas data-chart="doughnut" data-chart-labels="@System.Text.Json.JsonSerializer.Serialize(statusLabels)" data-chart-values="@System.Text.Json.JsonSerializer.Serialize(statusValues)" data-chart-colors="@System.Text.Json.JsonSerializer.Serialize(statusColors)" role="img" aria-label="@statusSummaryText"></canvas>
+                </div>
+                <details class="mt-3">
+                    <summary class="small">View data table</summary>
+                    <div class="table-wrap mt-2">
+                        <table class="data-table">
+                            <caption class="visually-hidden">Employment status breakdown</caption>
+                            <thead><tr><th scope="col">Status</th><th scope="col" class="num">Employees</th></tr></thead>
+                            <tbody>
+                            @for (var i = 0; i < statusLabels.Count; i++)
+                            {
+                                <tr><td>@statusLabels[i]</td><td class="num">@statusValues[i]</td></tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
             }
-            else { <div class="empty"><i class="bi bi-people"></i><p class="mb-0">No employee records yet.</p></div> }
+            else { <div class="empty"><i class="bi bi-people" aria-hidden="true"></i><p class="mb-0">No employee records yet.</p></div> }
         </div>
     </div>
 </div>
@@ -55,7 +120,8 @@
             {
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>Employee</th><th>Department</th><th>Hire date</th></tr></thead>
+                        <caption class="visually-hidden">Recently hired employees</caption>
+                        <thead><tr><th scope="col">Employee</th><th scope="col">Department</th><th scope="col">Hire date</th></tr></thead>
                         <tbody>
                         @foreach (var h in Model.RecentHires)
                         {
@@ -69,7 +135,7 @@
                     </table>
                 </div>
             }
-            else { <div class="empty"><i class="bi bi-person-plus"></i><p class="mb-0">No hires recorded yet.</p></div> }
+            else { <div class="empty"><i class="bi bi-person-plus" aria-hidden="true"></i><p class="mb-0">No hires recorded yet.</p></div> }
         </div>
     </div>
     <div class="card">
@@ -79,12 +145,13 @@
             {
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>Action</th><th>Actor</th><th>When</th></tr></thead>
+                        <caption class="visually-hidden">Recent audit activity</caption>
+                        <thead><tr><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">When</th></tr></thead>
                         <tbody>
                         @foreach (var a in Model.RecentActivity)
                         {
                             <tr>
-                                <td><span class="badge-soft">@a.Action</span></td>
+                                <td><span class="badge-soft">@Ui.HumanizeAction(a.Action)</span></td>
                                 <td>@a.ActorName</td>
                                 <td class="text-muted">@Tz.ToLocal(a.TimestampUtc).ToString("dd MMM HH:mm")</td>
                             </tr>
@@ -93,7 +160,7 @@
                     </table>
                 </div>
             }
-            else { <div class="empty"><i class="bi bi-activity"></i><p class="mb-0">No activity logged yet.</p></div> }
+            else { <div class="empty"><i class="bi bi-activity" aria-hidden="true"></i><p class="mb-0">No activity logged yet.</p></div> }
         </div>
     </div>
 </div>
@@ -106,7 +173,7 @@
             <div class="d-flex flex-wrap gap-3">
                 @foreach (var h in Model.UpcomingHolidays)
                 {
-                    <div class="badge-soft d-flex align-items-center gap-2"><i class="bi bi-calendar-event"></i>@h.Name · @h.Date.ToString("dd MMM yyyy")</div>
+                    <div class="badge-soft d-flex align-items-center gap-2"><i class="bi bi-calendar-event" aria-hidden="true"></i>@h.Name · @h.Date.ToString("dd MMM yyyy")</div>
                 }
             </div>
         }

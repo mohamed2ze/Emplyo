@@ -1,11 +1,11 @@
 @model PositionFormViewModel
 @{ ViewData["Title"] = "Add position"; }
 <div class="page-head"><div class="page-head__text"><nav class="breadcrumb"><a asp-action="Index">Positions</a><span>/</span>Add</nav><h1>Add position</h1></div></div>
-<form asp-action="Create" method="post">
+<form asp-action="Create" method="post" data-dirty-guard>
     <div class="card"><div class="card__body"><partial name="_Form" model="Model" /></div>
-        <div class="card__foot">
+        <div class="card__foot form-actions-sticky">
             <a class="btn btn-secondary" asp-action="Index">Cancel</a><span class="spacer"></span>
-            <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i> Add position</button>
+            <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Add position</button>
         </div>
     </div>
 </form>

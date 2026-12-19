@@ -6,7 +6,7 @@
 }
 <div class="page-head">
     <div class="page-head__text"><h1>User management</h1><p>@Model.TotalCount user account(s). Roles are assigned and revoked here.</p></div>
-    <div class="page-head__actions"><a class="btn btn-primary" asp-action="Create"><i class="bi bi-person-plus"></i> Create user</a></div>
+    <div class="page-head__actions"><a class="btn btn-primary" asp-action="Create"><i class="bi bi-person-plus" aria-hidden="true"></i> Create user</a></div>
 </div>
 <div class="card"><div class="card__body">
     <form method="get" asp-action="Index" class="toolbar">
@@ -18,7 +18,7 @@
                 @foreach (var r in roles) { <option value="@r" selected="@(role == r)">@r</option> }
             </select>
         </div>
-        <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Search</button>
+        <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Search</button>
         <a class="btn btn-ghost" asp-action="Index">Clear</a>
     </form>
 </div></div>
@@ -26,7 +26,8 @@
     @if (Model.Items.Any())
     {
         <div class="table-wrap"><table class="data-table">
-            <thead><tr><th>User</th><th>Roles</th><th>Linked employee</th><th>Status</th><th>Last login</th><th class="text-end">Actions</th></tr></thead>
+            <caption class="visually-hidden">User accounts matching current filters</caption>
+            <thead><tr><th scope="col">User</th><th scope="col">Roles</th><th scope="col">Linked employee</th><th scope="col">Status</th><th scope="col">Last login</th><th scope="col" class="text-end">Actions</th></tr></thead>
             <tbody>
             @foreach (var u in Model.Items)
             {
@@ -35,10 +36,10 @@
                     <td>@foreach (var r in u.Roles) { <span class="badge-soft me-1">@r</span> }</td>
                     <td>@(u.EmployeeName ?? "—")</td>
                     <td>@Html.Raw(Ui.ActiveBadge(u.IsActive))</td>
-                    <td class="text-muted">@(u.LastLoginUtc?.ToString("dd MMM yyyy HH:mm") ?? "Never")</td>
+                    <td class="text-muted">@(u.LastLoginUtc.HasValue ? Tz.ToLocal(u.LastLoginUtc.Value).ToString("dd MMM yyyy HH:mm") : "Never")</td>
                     <td><div class="table-actions">
-                        <a class="btn btn-secondary btn-sm" asp-action="Edit" asp-route-id="@u.Id" aria-label="Edit"><i class="bi bi-pencil"></i></a>
-                        <a class="btn btn-secondary btn-sm" asp-action="ResetPassword" asp-route-id="@u.Id" aria-label="Reset password"><i class="bi bi-key"></i></a>
+                        <a class="btn btn-secondary btn-sm" asp-action="Edit" asp-route-id="@u.Id" aria-label="Edit @u.DisplayName"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                        <a class="btn btn-secondary btn-sm" asp-action="ResetPassword" asp-route-id="@u.Id" aria-label="Reset password for @u.DisplayName"><i class="bi bi-key" aria-hidden="true"></i></a>
                     </div></td>
                 </tr>
             }
@@ -46,5 +47,5 @@
         </table></div>
         <partial name="_Pagination" model="PaginationViewModel.From(Model)" />
     }
-    else { <div class="empty"><i class="bi bi-person-gear"></i><h4>No users found</h4><p>Adjust your filters or create a user account.</p></div> }
+    else { <div class="empty"><i class="bi bi-person-gear" aria-hidden="true"></i><h4>No users found</h4><p>Adjust your filters or create a user account.</p></div> }
 </div></div>

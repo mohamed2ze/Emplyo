@@ -6,7 +6,7 @@
 <div class="card"><div class="card__body">
     <form method="get" asp-action="Index" class="toolbar">
         <div class="field grow"><label for="search">Search</label><input id="search" name="search" value="@search" class="form-control" placeholder="Name or number" /></div>
-        <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Search</button>
+        <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Search</button>
         <a class="btn btn-ghost" asp-action="Index">Clear</a>
     </form>
 </div></div>
@@ -14,7 +14,8 @@
     @if (Model.Items.Any())
     {
         <div class="table-wrap"><table class="data-table">
-            <thead><tr><th>Employee</th><th>Position</th><th>Hire date</th><th>Progress</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <caption class="visually-hidden">Employees with onboarding checklists</caption>
+            <thead><tr><th scope="col">Employee</th><th scope="col">Position</th><th scope="col">Hire date</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col" class="text-end">Actions</th></tr></thead>
             <tbody>
             @foreach (var o in Model.Items)
             {
@@ -27,12 +28,12 @@
                         <span class="text-muted small">@o.CompletedTasks / @o.TotalTasks tasks (@o.ProgressPercent%)</span>
                     </td>
                     <td>@Html.Raw(Ui.EmploymentStatusBadge(o.EmploymentStatus))</td>
-                    <td><div class="table-actions"><a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@o.EmployeeId"><i class="bi bi-list-check"></i> Checklist</a></div></td>
+                    <td><div class="table-actions"><a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@o.EmployeeId"><i class="bi bi-list-check" aria-hidden="true"></i> Checklist</a></div></td>
                 </tr>
             }
             </tbody>
         </table></div>
         <partial name="_Pagination" model="PaginationViewModel.From(Model)" />
     }
-    else { <div class="empty"><img class="empty__art" src="~/img/illustrations/onboarding.png" alt="" /><h4>No onboarding in progress</h4><p>Open an employee record and apply the onboarding checklist to begin.</p><a class="btn btn-primary" asp-controller="Employees" asp-action="Index">Go to employees</a></div> }
+    else { <div class="empty"><picture><source srcset="~/img/illustrations/onboarding.webp" type="image/webp" /><img src="~/img/illustrations/onboarding.png" class="empty__art" alt="" width="384" height="384" loading="lazy" decoding="async" /></picture><h4>No onboarding in progress</h4><p>Open an employee record and apply the onboarding checklist to begin.</p><a class="btn btn-primary" asp-controller="Employees" asp-action="Index">Go to employees</a></div> }
 </div></div>

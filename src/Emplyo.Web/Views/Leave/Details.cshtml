@@ -14,7 +14,7 @@
         @Html.Raw(Ui.LeaveStatusBadge(Model.Status))
         @if (isStaff)
         {
-            <a class="btn btn-secondary" asp-controller="Employees" asp-action="Details" asp-route-id="@Model.EmployeeId"><i class="bi bi-person"></i> View employee</a>
+            <a class="btn btn-secondary" asp-controller="Employees" asp-action="Details" asp-route-id="@Model.EmployeeId"><i class="bi bi-person" aria-hidden="true"></i> View employee</a>
         }
     </div>
 </div>
@@ -47,14 +47,15 @@
                             <label for="approveComment">Comment (optional)</label>
                             <textarea id="approveComment" name="Comments" class="form-control" rows="2" maxlength="500"></textarea>
                         </div>
-                        <button class="btn btn-success" type="submit"><i class="bi bi-check2-circle"></i> Approve</button>
+                        <button class="btn btn-success" type="submit" data-confirm="Approve this leave request? The employee will be notified." data-confirm-ok="Approve"><i class="bi bi-check2-circle" aria-hidden="true"></i> Approve</button>
                     </form>
                     <form asp-action="Reject" asp-route-id="@Model.Id" method="post">
                         <div class="field mb-2">
-                            <label for="rejectComment">Rejection reason</label>
-                            <textarea id="rejectComment" name="Comments" class="form-control" rows="2" maxlength="500"></textarea>
+                            <label for="rejectComment">Rejection reason <span class="req">*</span></label>
+                            <textarea id="rejectComment" name="Comments" class="form-control" rows="2" maxlength="500" required aria-describedby="rejectCommentHint"></textarea>
+                            <span id="rejectCommentHint" class="hint">Required. The employee will see this reason.</span>
                         </div>
-                        <button class="btn btn-danger" type="submit" data-confirm="Reject this leave request?"><i class="bi bi-x-circle"></i> Reject</button>
+                        <button class="btn btn-danger" type="submit" data-confirm="Reject this leave request? The employee will be notified." data-confirm-ok="Reject"><i class="bi bi-x-circle" aria-hidden="true"></i> Reject</button>
                     </form>
                 }
                 else
@@ -64,13 +65,13 @@
                 @if (isOwner || isStaff)
                 {
                     <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="mt-3">
-                        <button class="btn btn-ghost" type="submit" data-confirm="Cancel this leave request?"><i class="bi bi-slash-circle"></i> Cancel request</button>
+                        <button class="btn btn-secondary" type="submit" data-confirm="Cancel this leave request?" data-confirm-ok="Cancel request"><i class="bi bi-slash-circle" aria-hidden="true"></i> Cancel request</button>
                     </form>
                 }
             }
             else if (Model.Status == LeaveRequestStatus.Approved)
             {
-                <div class="alert alert-success mb-2"><i class="bi bi-check-circle me-1"></i> Approved by @(Model.DecisionByName ?? "system")</div>
+                <div class="alert alert-success mb-2"><i class="bi bi-check-circle me-1" aria-hidden="true"></i> Approved by @(Model.DecisionByName ?? "system")</div>
                 <dl class="dl mb-0">
                     <dt>Approved on</dt><dd>@(Model.DecisionAtUtc.HasValue ? Tz.ToLocal(Model.DecisionAtUtc.Value).ToString("dd MMM yyyy HH:mm") : "—")</dd>
                     <dt>Comment</dt><dd>@(Model.DecisionComments ?? "—")</dd>
@@ -78,13 +79,13 @@
                 @if ((isOwner || isStaff) && Model.StartDate > DateOnly.FromDateTime(DateTime.UtcNow))
                 {
                     <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="mt-3">
-                        <button class="btn btn-ghost" type="submit" data-confirm="Cancel this approved leave? The balance will be restored."><i class="bi bi-slash-circle"></i> Cancel request</button>
+                        <button class="btn btn-secondary" type="submit" data-confirm="Cancel this approved leave? The balance will be restored." data-confirm-ok="Cancel request"><i class="bi bi-slash-circle" aria-hidden="true"></i> Cancel request</button>
                     </form>
                 }
             }
             else if (Model.Status == LeaveRequestStatus.Rejected)
             {
-                <div class="alert alert-danger mb-2"><i class="bi bi-x-circle me-1"></i> Rejected by @(Model.DecisionByName ?? "system")</div>
+                <div class="alert alert-danger mb-2"><i class="bi bi-x-circle me-1" aria-hidden="true"></i> Rejected by @(Model.DecisionByName ?? "system")</div>
                 <dl class="dl mb-0">
                     <dt>Rejected on</dt><dd>@(Model.DecisionAtUtc.HasValue ? Tz.ToLocal(Model.DecisionAtUtc.Value).ToString("dd MMM yyyy HH:mm") : "—")</dd>
                     <dt>Reason</dt><dd>@(Model.DecisionComments ?? "—")</dd>

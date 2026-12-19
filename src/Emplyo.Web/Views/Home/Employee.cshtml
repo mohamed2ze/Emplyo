@@ -2,33 +2,50 @@
 @{
     var today = Model.Today;
     var balanceTotal = Model.LeaveBalances.Where(b => b.Entitlement > 0).Sum(b => b.Remaining);
+    var clockInIso = today?.ClockInUtc is { } ci ? DateTime.SpecifyKind(ci, DateTimeKind.Utc).ToString("O") : null;
+    var clockOutIso = today?.ClockOutUtc is { } co ? DateTime.SpecifyKind(co, DateTimeKind.Utc).ToString("O") : null;
 }
 <div class="page-head">
     <div class="page-head__text">
         <h1>Welcome, @Model.EmployeeName.Split(' ').First()</h1>
-        <p>@Model.PositionTitle · @Model.DepartmentName · Employee #@Model.EmployeeNumber</p>
+        <p>@Model.PositionTitle · @Model.DepartmentName · Employee #@Model.EmployeeNumber <span class="text-muted">· @Tz.ToLocal(DateTime.UtcNow).ToString("dd MMM yyyy HH:mm") (@Tz.Get().Id)</span></p>
     </div>
     <div class="page-head__actions">
-        <a class="btn btn-secondary" asp-controller="Leave" asp-action="Create"><i class="bi bi-calendar-plus"></i> Request leave</a>
+        <a class="btn btn-secondary" asp-controller="Leave" asp-action="Create"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Request leave</a>
         @if (today is not null)
         {
             if (today.CanClockIn)
             {
-                <button class="btn btn-primary" data-clock-action="ClockIn"><i class="bi bi-box-arrow-in-right"></i> Clock in</button>
+                <button class="btn btn-primary" type="button" data-clock-action="ClockIn"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Clock in</button>
             }
             else if (today.CanClockOut)
             {
-                <button class="btn btn-success" data-clock-action="ClockOut"><i class="bi bi-box-arrow-right"></i> Clock out</button>
+                <button class="btn btn-success" type="button" data-clock-action="ClockOut"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Clock out</button>
             }
         }
     </div>
 </div>
 
-<div class="stat-grid mb-4">
-    <div class="stat"><div class="stat__icon"><i class="bi bi-person-badge"></i></div><div><div class="stat__value stat__value--text">@Html.Raw(Ui.EmploymentStatusBadge(Model.EmploymentStatus))</div><div class="stat__label">Employment status</div></div></div>
-    <div class="stat"><div class="stat__icon teal"><i class="bi bi-calendar2-check"></i></div><div><div class="stat__value">@balanceTotal.ToString("0.#")</div><div class="stat__label">Leave days remaining</div></div></div>
-    <div class="stat"><div class="stat__icon green"><i class="bi bi-clock"></i></div><div><div class="stat__value">@(today?.ClockInUtc is not null ? Tz.ToLocal(today.ClockInUtc.Value).ToString("HH:mm") : "—")</div><div class="stat__label">Today's clock-in</div></div></div>
-    <div class="stat"><div class="stat__icon slate"><i class="bi bi-calendar-event"></i></div><div><div class="stat__value">@Model.HireDate.ToString("dd MMM yyyy")</div><div class="stat__label">Hire date</div></div></div>
+<div class="stat-grid">
+    <a class="stat" asp-controller="Employees" asp-action="Details" asp-route-id="@Model.EmployeeId">
+        <div class="stat__icon"><i class="bi bi-person-badge" aria-hidden="true"></i></div>
+        <div><div class="stat__value stat__value--text">@Html.Raw(Ui.EmploymentStatusBadge(Model.EmploymentStatus))</div><div class="stat__label">Employment status</div></div>
+    </a>
+    <a class="stat" asp-controller="Leave" asp-action="My">
+        <div class="stat__icon teal"><i class="bi bi-calendar2-check" aria-hidden="true"></i></div>
+        <div><div class="stat__value">@balanceTotal.ToString("0.#")</div><div class="stat__label">Leave days remaining</div></div>
+    </a>
+    <a class="stat" asp-controller="Attendance" asp-action="My">
+        <div class="stat__icon green"><i class="bi bi-clock" aria-hidden="true"></i></div>
+        <div>
+            <div class="stat__value"><span data-clock-in>@(today?.ClockInUtc is not null ? Tz.ToLocal(today.ClockInUtc.Value).ToString("HH:mm") : "—")</span></div>
+            <div class="stat__label">Today's clock-in <span class="clock-timer @(today?.ClockInUtc is not null && today.ClockOutUtc is null ? "" : "d-none")" data-clock-timer data-clock-timer-inline data-clock-in-utc="@clockInIso" data-clock-out-utc="@clockOutIso">· 00:00:00</span></div>
+        </div>
+    </a>
+    <a class="stat" asp-controller="Employees" asp-action="Details" asp-route-id="@Model.EmployeeId">
+        <div class="stat__icon slate"><i class="bi bi-calendar-event" aria-hidden="true"></i></div>
+        <div><div class="stat__value">@Model.HireDate.ToString("dd MMM yyyy")</div><div class="stat__label">Hire date</div></div>
+    </a>
 </div>
 
 <div class="grid-2">
@@ -39,7 +56,8 @@
             {
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>Leave type</th><th class="num">Entitled</th><th class="num">Used</th><th class="num">Remaining</th></tr></thead>
+                        <caption class="visually-hidden">Your leave balances</caption>
+                        <thead><tr><th scope="col">Leave type</th><th scope="col" class="num">Entitled</th><th scope="col" class="num">Used</th><th scope="col" class="num">Remaining</th></tr></thead>
                         <tbody>
                         @foreach (var b in Model.LeaveBalances)
                         {
@@ -54,7 +72,7 @@
                     </table>
                 </div>
             }
-            else { <div class="empty"><i class="bi bi-calendar2-check"></i><p class="mb-0">No leave balances are configured for this year.</p></div> }
+            else { <div class="empty"><i class="bi bi-calendar2-check" aria-hidden="true"></i><p class="mb-0">No leave balances are configured for this year.</p></div> }
         </div>
     </div>
 
@@ -65,7 +83,8 @@
             {
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>Date</th><th>Clock in</th><th>Clock out</th><th>Status</th></tr></thead>
+                        <caption class="visually-hidden">Your recent attendance records</caption>
+                        <thead><tr><th scope="col">Date</th><th scope="col">Clock in</th><th scope="col">Clock out</th><th scope="col">Status</th></tr></thead>
                         <tbody>
                         @foreach (var a in Model.RecentAttendance.Take(6))
                         {
@@ -80,7 +99,7 @@
                     </table>
                 </div>
             }
-            else { <div class="empty"><i class="bi bi-clock-history"></i><p class="mb-0">No attendance recorded yet.</p></div> }
+            else { <div class="empty"><i class="bi bi-clock-history" aria-hidden="true"></i><p class="mb-0">No attendance recorded yet.</p></div> }
         </div>
     </div>
 </div>
@@ -93,7 +112,8 @@
             {
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>Type</th><th>Dates</th><th class="num">Days</th><th>Status</th></tr></thead>
+                        <caption class="visually-hidden">Your recent leave requests</caption>
+                        <thead><tr><th scope="col">Type</th><th scope="col">Dates</th><th scope="col" class="num">Days</th><th scope="col">Status</th></tr></thead>
                         <tbody>
                         @foreach (var l in Model.RecentLeaveRequests)
                         {
@@ -108,7 +128,7 @@
                     </table>
                 </div>
             }
-            else { <div class="empty"><i class="bi bi-calendar2-check"></i><p class="mb-0">You have no leave requests yet.</p><a class="btn btn-primary btn-sm" asp-controller="Leave" asp-action="Create">Request leave</a></div> }
+            else { <div class="empty"><i class="bi bi-calendar2-check" aria-hidden="true"></i><p class="mb-0">You have no leave requests yet.</p><a class="btn btn-primary btn-sm" asp-controller="Leave" asp-action="Create">Request leave</a></div> }
         </div>
     </div>
 
@@ -128,7 +148,7 @@
                     </div>
                 }
             }
-            else { <div class="empty"><i class="bi bi-megaphone"></i><p class="mb-0">No announcements right now.</p></div> }
+            else { <div class="empty"><i class="bi bi-megaphone" aria-hidden="true"></i><p class="mb-0">No announcements right now.</p></div> }
         </div>
     </div>
 </div>
@@ -141,7 +161,7 @@
             <div class="d-flex flex-wrap gap-3">
                 @foreach (var h in Model.UpcomingHolidays)
                 {
-                    <div class="badge-soft d-flex align-items-center gap-2"><i class="bi bi-calendar-event"></i>@h.Name · @h.Date.ToString("dd MMM yyyy")</div>
+                    <div class="badge-soft d-flex align-items-center gap-2"><i class="bi bi-calendar-event" aria-hidden="true"></i>@h.Name · @h.Date.ToString("dd MMM yyyy")</div>
                 }
             </div>
         }

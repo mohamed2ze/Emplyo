@@ -9,15 +9,15 @@
         <p>@(Model.Description ?? "No description")</p>
     </div>
     <div class="page-head__actions">
-        <a class="btn btn-secondary" asp-action="Edit" asp-route-id="@Model.Id"><i class="bi bi-pencil"></i> Edit</a>
+        <a class="btn btn-secondary" asp-action="Edit" asp-route-id="@Model.Id"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
     </div>
 </div>
 
-<div class="stat-grid mb-4">
-    <div class="stat"><div class="stat__icon"><i class="bi bi-people"></i></div><div><div class="stat__value">@Model.EmployeeCount</div><div class="stat__label">Employees</div></div></div>
-    <div class="stat"><div class="stat__icon teal"><i class="bi bi-briefcase"></i></div><div><div class="stat__value">@Model.Positions.Count</div><div class="stat__label">Positions</div></div></div>
-    <div class="stat"><div class="stat__icon slate"><i class="bi bi-person-badge"></i></div><div><div class="stat__value stat__value--text">@(Model.DepartmentHeadName ?? "—")</div><div class="stat__label">Department head</div></div></div>
-    <div class="stat"><div class="stat__icon slate"><i class="bi bi-toggle-on"></i></div><div><div class="stat__value stat__value--text">@Html.Raw(Ui.ActiveBadge(Model.IsActive))</div><div class="stat__label">Status</div></div></div>
+<div class="stat-grid">
+    <div class="stat"><div class="stat__icon"><i class="bi bi-people" aria-hidden="true"></i></div><div><div class="stat__value">@Model.EmployeeCount</div><div class="stat__label">Employees</div></div></div>
+    <div class="stat"><div class="stat__icon teal"><i class="bi bi-briefcase" aria-hidden="true"></i></div><div><div class="stat__value">@Model.Positions.Count</div><div class="stat__label">Positions</div></div></div>
+    <div class="stat"><div class="stat__icon slate"><i class="bi bi-person-badge" aria-hidden="true"></i></div><div><div class="stat__value stat__value--text">@(Model.DepartmentHeadName ?? "—")</div><div class="stat__label">Department head</div></div></div>
+    <div class="stat"><div class="stat__icon slate"><i class="bi bi-toggle-on" aria-hidden="true"></i></div><div><div class="stat__value stat__value--text">@Html.Raw(Ui.ActiveBadge(Model.IsActive))</div><div class="stat__label">Status</div></div></div>
 </div>
 
 <div class="grid-2">
@@ -28,7 +28,8 @@
             {
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>Employee</th><th>Position</th><th>Status</th></tr></thead>
+                        <caption class="visually-hidden">Employees in @Model.Name</caption>
+                        <thead><tr><th scope="col">Employee</th><th scope="col">Position</th><th scope="col">Status</th></tr></thead>
                         <tbody>
                         @foreach (var e in Model.Employees)
                         {
@@ -42,7 +43,7 @@
                     </table>
                 </div>
             }
-            else { <div class="empty"><i class="bi bi-people"></i><p class="mb-0">No employees assigned to this department.</p></div> }
+            else { <div class="empty"><i class="bi bi-people" aria-hidden="true"></i><p class="mb-0">No employees assigned to this department.</p></div> }
         </div>
     </div>
     <div class="card">
@@ -52,7 +53,8 @@
             {
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>Title</th><th class="num">Employees</th><th>Status</th></tr></thead>
+                        <caption class="visually-hidden">Positions in @Model.Name</caption>
+                        <thead><tr><th scope="col">Title</th><th scope="col" class="num">Employees</th><th scope="col">Status</th></tr></thead>
                         <tbody>
                         @foreach (var p in Model.Positions)
                         {
@@ -66,7 +68,7 @@
                     </table>
                 </div>
             }
-            else { <div class="empty"><i class="bi bi-briefcase"></i><p class="mb-0">No positions defined for this department.</p></div> }
+            else { <div class="empty"><i class="bi bi-briefcase" aria-hidden="true"></i><p class="mb-0">No positions defined for this department.</p></div> }
         </div>
     </div>
 </div>

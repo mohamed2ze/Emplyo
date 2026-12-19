@@ -5,7 +5,7 @@
 }
 <div class="page-head">
     <div class="page-head__text"><h1>Announcements</h1><p>@Model.TotalCount announcement(s).</p></div>
-    <div class="page-head__actions"><a class="btn btn-primary" asp-action="Create"><i class="bi bi-plus-lg"></i> New announcement</a></div>
+    <div class="page-head__actions"><a class="btn btn-primary" asp-action="Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> New announcement</a></div>
 </div>
 <div class="card"><div class="card__body">
     <form method="get" asp-action="Index" class="toolbar">
@@ -18,7 +18,7 @@
                 <option value="false" selected="@(published == false)">Draft</option>
             </select>
         </div>
-        <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Search</button>
+        <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Search</button>
         <a class="btn btn-ghost" asp-action="Index">Clear</a>
     </form>
 </div></div>
@@ -26,7 +26,8 @@
     @if (Model.Items.Any())
     {
         <div class="table-wrap"><table class="data-table">
-            <thead><tr><th>Title</th><th>Audience</th><th>Status</th><th>Publish</th><th>Expires</th><th class="text-end">Actions</th></tr></thead>
+            <caption class="visually-hidden">Announcements matching current filters</caption>
+            <thead><tr><th scope="col">Title</th><th scope="col">Audience</th><th scope="col">Status</th><th scope="col">Publish</th><th scope="col">Expires</th><th scope="col" class="text-end">Actions</th></tr></thead>
             <tbody>
             @foreach (var a in Model.Items)
             {
@@ -34,11 +35,11 @@
                     <td><a class="row-link" asp-action="Details" asp-route-id="@a.Id">@a.Title</a><div class="person__meta">By @a.CreatedByName</div></td>
                     <td>@(a.Audience == AnnouncementAudience.Department ? $"Department: {a.DepartmentName}" : Ui.AnnouncementAudienceLabel(a.Audience))</td>
                     <td>@Html.Raw(Ui.PublishedBadge(a.IsPublished))</td>
-                    <td>@(a.PublishAtUtc?.ToString("dd MMM yyyy") ?? "—")</td>
-                    <td>@(a.ExpiresAtUtc?.ToString("dd MMM yyyy") ?? "—")</td>
+                    <td>@(a.PublishAtUtc.HasValue ? Tz.ToLocal(a.PublishAtUtc.Value).ToString("dd MMM yyyy") : "—")</td>
+                    <td>@(a.ExpiresAtUtc.HasValue ? Tz.ToLocal(a.ExpiresAtUtc.Value).ToString("dd MMM yyyy") : "—")</td>
                     <td><div class="table-actions">
-                        <a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@a.Id"><i class="bi bi-eye"></i></a>
-                        <a class="btn btn-secondary btn-sm" asp-action="Edit" asp-route-id="@a.Id"><i class="bi bi-pencil"></i></a>
+                        <a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@a.Id" aria-label="View @a.Title"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                        <a class="btn btn-secondary btn-sm" asp-action="Edit" asp-route-id="@a.Id" aria-label="Edit @a.Title"><i class="bi bi-pencil" aria-hidden="true"></i></a>
                     </div></td>
                 </tr>
             }
@@ -46,5 +47,5 @@
         </table></div>
         <partial name="_Pagination" model="PaginationViewModel.From(Model)" />
     }
-    else { <div class="empty"><img class="empty__art" src="~/img/illustrations/announcements.png" alt="" /><h4>No announcements</h4><p>Create an announcement to share company news with employees.</p><a class="btn btn-primary" asp-action="Create">New announcement</a></div> }
+    else { <div class="empty"><picture><source srcset="~/img/illustrations/announcements.webp" type="image/webp" /><img src="~/img/illustrations/announcements.png" class="empty__art" alt="" width="384" height="384" loading="lazy" decoding="async" /></picture><h4>No announcements</h4><p>Create an announcement to share company news with employees.</p><a class="btn btn-primary" asp-action="Create">New announcement</a></div> }
 </div></div>

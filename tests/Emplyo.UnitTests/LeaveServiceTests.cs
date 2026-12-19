@@ -532,6 +532,174 @@ public class LeaveServiceTests
     }
 
     [Fact]
+    public async Task Preview_counts_working_days_and_reports_remaining_balance()
+    {
+        using var db = TestDb.Create();
+        var type = await Seed.LeaveTypeAsync(db, entitlement: 20);
+        var employee = await Seed.EmployeeAsync(db);
+        await Seed.BalanceAsync(db, employee.Id, type.Id, 2026, entitlement: 20, used: 4);
+        var service = Create(db, new FakeCurrentUser(), new FakeClock());
+
+        // Mon 2026-06-15 .. Fri 2026-06-19 = 5 working days.
+        var preview = await service.PreviewAsync(employee.Id, new LeaveRequestFormDto
+        {
+            LeaveTypeId = type.Id,
+            StartDate = new DateOnly(2026, 6, 15),
+            EndDate = new DateOnly(2026, 6, 19)
+        });
+
+        Assert.True(preview.Ok);
+        Assert.Equal(5m, preview.WorkingDays);
+        Assert.Equal(5m, preview.TotalDays);
+        Assert.Equal(16m, preview.Remaining);
+        Assert.Null(preview.BalanceWarning);
+        Assert.Equal("Annual Leave", preview.LeaveTypeName);
+    }
+
+    [Fact]
+    public async Task Preview_excludes_company_holidays_from_working_days()
+    {
+        using var db = TestDb.Create();
+        var type = await Seed.LeaveTypeAsync(db, entitlement: 20);
+        var employee = await Seed.EmployeeAsync(db);
+        await Seed.BalanceAsync(db, employee.Id, type.Id, 2026, entitlement: 20);
+        await Seed.HolidayAsync(db, new DateOnly(2026, 6, 17), "Midweek holiday");
+        var service = Create(db, new FakeCurrentUser(), new FakeClock());
+
+        var preview = await service.PreviewAsync(employee.Id, new LeaveRequestFormDto
+        {
+            LeaveTypeId = type.Id,
+            StartDate = new DateOnly(2026, 6, 15),
+            EndDate = new DateOnly(2026, 6, 19)
+        });
+
+        Assert.True(preview.Ok);
+        Assert.Equal(4m, preview.WorkingDays);
+        Assert.Equal(4m, preview.TotalDays);
+    }
+
+    [Fact]
+    public async Task Preview_warns_when_the_balance_is_insufficient()
+    {
+        using var db = TestDb.Create();
+        var type = await Seed.LeaveTypeAsync(db, entitlement: 20);
+        var employee = await Seed.EmployeeAsync(db);
+        await Seed.BalanceAsync(db, employee.Id, type.Id, 2026, entitlement: 20, used: 19);
+        var service = Create(db, new FakeCurrentUser(), new FakeClock());
+
+        var preview = await service.PreviewAsync(employee.Id, new LeaveRequestFormDto
+        {
+            LeaveTypeId = type.Id,
+            StartDate = new DateOnly(2026, 6, 15),
+            EndDate = new DateOnly(2026, 6, 16)
+        });
+
+        Assert.True(preview.Ok);
+        Assert.Equal(1m, preview.Remaining);
+        Assert.NotNull(preview.BalanceWarning);
+        Assert.Contains("remain", preview.BalanceWarning);
+    }
+
+    [Fact]
+    public async Task Preview_supports_half_day_requests()
+    {
+        using var db = TestDb.Create();
+        var type = await Seed.LeaveTypeAsync(db, name: "Unpaid Leave", entitlement: 0, isPaid: false);
+        var employee = await Seed.EmployeeAsync(db);
+        var service = Create(db, new FakeCurrentUser(), new FakeClock());
+
+        var preview = await service.PreviewAsync(employee.Id, new LeaveRequestFormDto
+        {
+            LeaveTypeId = type.Id,
+            StartDate = new DateOnly(2026, 6, 15),
+            EndDate = new DateOnly(2026, 6, 15),
+            IsHalfDay = true
+        });
+
+        Assert.True(preview.Ok);
+        Assert.True(preview.IsHalfDay);
+        Assert.Equal(0.5m, preview.TotalDays);
+        Assert.Null(preview.BalanceWarning);
+    }
+
+    [Fact]
+    public async Task Preview_rejects_invalid_date_ranges_and_inactive_types()
+    {
+        using var db = TestDb.Create();
+        var type = await Seed.LeaveTypeAsync(db);
+        var inactive = await Seed.InactiveLeaveTypeAsync(db);
+        var employee = await Seed.EmployeeAsync(db);
+        var service = Create(db, new FakeCurrentUser(), new FakeClock());
+
+        var reversed = await service.PreviewAsync(employee.Id, new LeaveRequestFormDto
+        {
+            LeaveTypeId = type.Id,
+            StartDate = new DateOnly(2026, 6, 16),
+            EndDate = new DateOnly(2026, 6, 15)
+        });
+        Assert.False(reversed.Ok);
+        Assert.Contains("before", reversed.Error);
+
+        var weekendOnly = await service.PreviewAsync(employee.Id, new LeaveRequestFormDto
+        {
+            LeaveTypeId = type.Id,
+            StartDate = new DateOnly(2026, 6, 20),
+            EndDate = new DateOnly(2026, 6, 21)
+        });
+        Assert.False(weekendOnly.Ok);
+        Assert.Contains("working days", weekendOnly.Error);
+
+        var halfDayRange = await service.PreviewAsync(employee.Id, new LeaveRequestFormDto
+        {
+            LeaveTypeId = type.Id,
+            StartDate = new DateOnly(2026, 6, 15),
+            EndDate = new DateOnly(2026, 6, 16),
+            IsHalfDay = true
+        });
+        Assert.False(halfDayRange.Ok);
+        Assert.Contains("same date", halfDayRange.Error);
+
+        var inactiveType = await service.PreviewAsync(employee.Id, new LeaveRequestFormDto
+        {
+            LeaveTypeId = inactive.Id,
+            StartDate = new DateOnly(2026, 6, 15),
+            EndDate = new DateOnly(2026, 6, 16)
+        });
+        Assert.False(inactiveType.Ok);
+
+        var past = await service.PreviewAsync(employee.Id, new LeaveRequestFormDto
+        {
+            LeaveTypeId = type.Id,
+            StartDate = new DateOnly(2026, 6, 12),
+            EndDate = new DateOnly(2026, 6, 16)
+        });
+        Assert.False(past.Ok);
+        Assert.Contains("past", past.Error);
+    }
+
+    [Fact]
+    public async Task Reject_requires_a_reason_and_leaves_the_request_pending()
+    {
+        using var db = TestDb.Create();
+        var type = await Seed.LeaveTypeAsync(db, entitlement: 20);
+        var employee = await Seed.EmployeeAsync(db);
+        await Seed.BalanceAsync(db, employee.Id, type.Id, 2026, entitlement: 20);
+        var service = Create(db, new FakeCurrentUser { UserId = "approver" }, new FakeClock());
+        var id = await service.SubmitAsync(employee.Id, new LeaveRequestFormDto
+        {
+            LeaveTypeId = type.Id,
+            StartDate = new DateOnly(2026, 6, 15),
+            EndDate = new DateOnly(2026, 6, 16)
+        });
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.RejectAsync(id, new LeaveDecisionDto { Comments = "   " }));
+
+        var request = await db.LeaveRequests.FindAsync(id);
+        Assert.Equal(LeaveRequestStatus.Pending, request!.Status);
+    }
+
+    [Fact]
     public async Task Cannot_reject_own_request()
     {
         using var db = TestDb.Create();

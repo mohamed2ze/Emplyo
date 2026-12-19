@@ -7,7 +7,7 @@
 <div class="page-head">
     <div class="page-head__text"><h1>Leave management</h1><p>@Model.TotalCount request(s) · @pendingCount pending approval.</p></div>
     <div class="page-head__actions">
-        <a class="btn btn-secondary" asp-action="Index" asp-route-Status="Pending"><i class="bi bi-hourglass-split"></i> Pending queue (@pendingCount)</a>
+        <a class="btn btn-secondary" asp-action="Index" asp-route-Status="Pending"><i class="bi bi-hourglass-split" aria-hidden="true"></i> Pending queue (@pendingCount)</a>
     </div>
 </div>
 
@@ -34,7 +34,7 @@
             </div>
             <div class="field"><label for="From">From</label><input id="From" name="From" type="date" value="@(filter.From?.ToString("yyyy-MM-dd"))" class="form-control" /></div>
             <div class="field"><label for="To">To</label><input id="To" name="To" type="date" value="@(filter.To?.ToString("yyyy-MM-dd"))" class="form-control" /></div>
-            <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Filter</button>
+            <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Filter</button>
             <a class="btn btn-ghost" asp-action="Index">Clear</a>
         </form>
     </div>
@@ -46,7 +46,8 @@
         {
             <div class="table-wrap">
                 <table class="data-table">
-                    <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th class="num">Days</th><th>Status</th><th>Requested</th><th class="text-end">Actions</th></tr></thead>
+                    <caption class="visually-hidden">Leave requests matching current filters</caption>
+                    <thead><tr><th scope="col">Employee</th><th scope="col">Type</th><th scope="col">Dates</th><th scope="col" class="num">Days</th><th scope="col">Status</th><th scope="col">Requested</th><th scope="col" class="text-end">Actions</th></tr></thead>
                     <tbody>
                     @foreach (var l in Model.Items)
                     {
@@ -59,13 +60,13 @@
                             <td>@l.StartDate.ToString("dd MMM") – @l.EndDate.ToString("dd MMM yyyy")</td>
                             <td class="num">@l.TotalDays.ToString("0.#")</td>
                             <td>@Html.Raw(Ui.LeaveStatusBadge(l.Status))</td>
-                            <td class="text-muted">@l.CreatedAtUtc.ToString("dd MMM yyyy")</td>
+                            <td class="text-muted">@Tz.ToLocal(l.CreatedAtUtc).ToString("dd MMM yyyy")</td>
                             <td>
                                 <div class="table-actions">
-                                    <a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@l.Id" aria-label="View"><i class="bi bi-eye"></i></a>
+                                    <a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@l.Id" aria-label="View leave request for @l.EmployeeName"><i class="bi bi-eye" aria-hidden="true"></i></a>
                                     @if (l.Status == LeaveRequestStatus.Pending)
                                     {
-                                        <a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@l.Id" asp-fragment="decision" aria-label="Review"><i class="bi bi-check2-square"></i></a>
+                                        <a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@l.Id" asp-fragment="decision" aria-label="Review leave request for @l.EmployeeName"><i class="bi bi-check2-square" aria-hidden="true"></i></a>
                                     }
                                 </div>
                             </td>
@@ -76,6 +77,6 @@
             </div>
             <partial name="_Pagination" model="PaginationViewModel.From(Model)" />
         }
-        else { <div class="empty"><img class="empty__art" src="~/img/illustrations/leave_and_attendance.png" alt="" /><h4>No leave requests found</h4><p>Adjust the filters to see results.</p></div> }
+        else { <div class="empty"><picture><source srcset="~/img/illustrations/leave_and_attendance.webp" type="image/webp" /><img src="~/img/illustrations/leave_and_attendance.png" class="empty__art" alt="" width="384" height="384" loading="lazy" decoding="async" /></picture><h4>No leave requests found</h4><p>Adjust the filters to see results.</p><div class="d-flex gap-2 justify-content-center"><a class="btn btn-secondary" asp-action="Index">Clear filters</a><a class="btn btn-secondary" asp-action="Index" asp-route-Status="Pending">View pending queue</a></div></div> }
     </div>
 </div>

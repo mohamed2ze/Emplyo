@@ -22,7 +22,13 @@
 
     <div class="field mb-2">
         <label asp-for="Password">Password</label>
-        <input asp-for="Password" class="form-control" type="password" autocomplete="current-password" placeholder="••••••••••••" />
+        <div class="password-field">
+            <input asp-for="Password" class="form-control" type="password" autocomplete="current-password" placeholder="••••••••••••" />
+            <button type="button" class="password-toggle" data-password-toggle data-target="Password" aria-label="Show password" aria-pressed="false">
+                <i class="bi bi-eye" aria-hidden="true"></i>
+            </button>
+        </div>
+        <span class="caps-hint" data-caps-hint hidden><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Caps Lock is on.</span>
         <span asp-validation-for="Password" class="validation"></span>
     </div>
 
@@ -51,7 +57,7 @@ else
                     <input type="hidden" name="account" value="@account.Key" />
                     <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
                     <button type="submit" class="demo-account" aria-label="@account.AccessibleName">
-                        <span class="demo-account__icon" aria-hidden="true"><i class="bi @account.Icon"></i></span>
+                        <span class="demo-account__icon" aria-hidden="true"><i class="bi @account.Icon" aria-hidden="true"></i></span>
                         <span class="demo-account__body">
                             <span class="demo-account__role">@account.Label</span>
                             <span class="demo-account__email">@account.Email</span>

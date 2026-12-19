@@ -2,13 +2,14 @@
 @{
     var leaveTypes = ViewBag.LeaveTypes as IReadOnlyList<Emplyo.Domain.Entities.LeaveType> ?? new List<Emplyo.Domain.Entities.LeaveType>();
     var balances = ViewBag.Balances as IReadOnlyList<LeaveBalanceDto> ?? new List<LeaveBalanceDto>();
+    var minDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1).ToString("yyyy-MM-dd");
 }
 <div class="page-head">
     <div class="page-head__text"><nav class="breadcrumb"><a asp-action="My">My leave</a><span>/</span>New request</nav><h1>Request leave</h1><p>Weekends and company holidays are excluded from the day count.</p></div>
 </div>
 
 <div class="form-with-aside">
-    <form asp-action="Create" method="post">
+    <form asp-action="Create" method="post" data-leave-form data-min-date="@minDate" data-dirty-guard>
         <div class="card">
             <div class="card__body">
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
@@ -22,14 +23,17 @@
                                 <option value="@t.Id" selected="@(Model.LeaveTypeId == t.Id)">@t.Name @(t.IsPaid ? "" : "(unpaid)")</option>
                             }
                         </select>
+                        <span asp-validation-for="LeaveTypeId" class="validation"></span>
                     </div>
                     <div class="field">
                         <label asp-for="StartDate">Start date <span class="req">*</span></label>
-                        <input asp-for="StartDate" type="date" class="form-control" />
+                        <input asp-for="StartDate" type="date" class="form-control" min="@minDate" />
+                        <span asp-validation-for="StartDate" class="validation"></span>
                     </div>
                     <div class="field">
                         <label asp-for="EndDate">End date <span class="req">*</span></label>
-                        <input asp-for="EndDate" type="date" class="form-control" />
+                        <input asp-for="EndDate" type="date" class="form-control" min="@minDate" />
+                        <span asp-validation-for="EndDate" class="validation"></span>
                     </div>
                     <div class="field">
                         <label class="checkbox"><input asp-for="IsHalfDay" type="checkbox" /> <span>Half day (single date only)</span></label>
@@ -37,12 +41,16 @@
                     <div class="field span-2">
                         <label asp-for="Reason">Reason / notes</label>
                         <textarea asp-for="Reason" class="form-control" rows="3" maxlength="500"></textarea>
+                        <span asp-validation-for="Reason" class="validation"></span>
                     </div>
                 </div>
-                <div class="d-flex gap-2 mt-3">
-                    <button class="btn btn-primary" type="submit"><i class="bi bi-send"></i> Submit request</button>
-                    <a class="btn btn-secondary" asp-action="My">Cancel</a>
+                <div data-leave-preview class="leave-preview" role="status" aria-live="polite" aria-atomic="true">
+                    <span>Select a leave type and dates to see the working-day count.</span>
                 </div>
+            </div>
+            <div class="card__foot form-actions-sticky">
+                <button class="btn btn-primary" type="submit"><i class="bi bi-send" aria-hidden="true"></i> Submit request</button>
+                <a class="btn btn-secondary" asp-action="My">Cancel</a>
             </div>
         </div>
     </form>
@@ -52,14 +60,18 @@
         <div class="card__body p-0">
             @if (balances.Any())
             {
-                <table class="data-table">
-                    <tbody>
-                    @foreach (var b in balances)
-                    {
-                        <tr><td>@b.LeaveTypeName</td><td class="num"><strong>@b.Remaining.ToString("0.#")</strong> <span class="text-muted small">/ @b.Entitlement.ToString("0.#")</span></td></tr>
-                    }
-                    </tbody>
-                </table>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <caption class="visually-hidden">Your leave balances for the current year</caption>
+                        <thead class="visually-hidden"><tr><th scope="col">Leave type</th><th scope="col">Remaining</th></tr></thead>
+                        <tbody>
+                        @foreach (var b in balances)
+                        {
+                            <tr><td>@b.LeaveTypeName</td><td class="num"><strong>@b.Remaining.ToString("0.#")</strong> <span class="text-muted small">/ @b.Entitlement.ToString("0.#")</span></td></tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
             }
             else { <div class="empty"><p class="mb-0">No balances available.</p></div> }
         </div>

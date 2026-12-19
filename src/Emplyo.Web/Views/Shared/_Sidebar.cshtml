@@ -6,55 +6,55 @@
     var isHr = User.IsInRole(Roles.HrManager);
     var staff = isAdmin || isHr;
 }
-<aside class="sidebar">
+<aside class="sidebar" id="app-sidebar" aria-label="Main navigation">
     <div class="sidebar__brand">
-        <img src="~/img/emplyo-icon.png" alt="" class="brand-mark" width="34" height="34" />
+        <picture><source srcset="~/img/emplyo-icon.webp" type="image/webp" /><img src="~/img/emplyo-icon.png" alt="" class="brand-mark" width="32" height="32" decoding="async" /></picture>
         <span>Emplyo</span>
     </div>
     <nav class="sidebar__nav">
-        <a class="sidebar__link @Active("Home")" aria-current="@Current("Home")" asp-controller="Home" asp-action="Index"><i class="bi bi-grid-1x2"></i>Dashboard</a>
+        <a class="sidebar__link @Active("Home")" aria-current="@Current("Home")" asp-controller="Home" asp-action="Index"><i class="bi bi-grid-1x2" aria-hidden="true"></i>Dashboard</a>
 
         <div class="sidebar__section">People</div>
         @if (staff)
         {
-            <a class="sidebar__link @Active("Employees")" aria-current="@Current("Employees")" asp-controller="Employees" asp-action="Index"><i class="bi bi-people"></i>Employees</a>
-            <a class="sidebar__link @Active("Departments")" aria-current="@Current("Departments")" asp-controller="Departments" asp-action="Index"><i class="bi bi-diagram-3"></i>Departments</a>
-            <a class="sidebar__link @Active("Positions")" aria-current="@Current("Positions")" asp-controller="Positions" asp-action="Index"><i class="bi bi-briefcase"></i>Positions</a>
+            <a class="sidebar__link @Active("Employees")" aria-current="@Current("Employees")" asp-controller="Employees" asp-action="Index"><i class="bi bi-people" aria-hidden="true"></i>Employees</a>
+            <a class="sidebar__link @Active("Departments")" aria-current="@Current("Departments")" asp-controller="Departments" asp-action="Index"><i class="bi bi-diagram-3" aria-hidden="true"></i>Departments</a>
+            <a class="sidebar__link @Active("Positions")" aria-current="@Current("Positions")" asp-controller="Positions" asp-action="Index"><i class="bi bi-briefcase" aria-hidden="true"></i>Positions</a>
         }
         else
         {
-            <a class="sidebar__link @Active("Profile")" aria-current="@Current("Profile")" asp-controller="Profile" asp-action="Index"><i class="bi bi-person-badge"></i>My profile</a>
+            <a class="sidebar__link @Active("Profile")" aria-current="@Current("Profile")" asp-controller="Profile" asp-action="Index"><i class="bi bi-person-badge" aria-hidden="true"></i>My profile</a>
         }
 
         <div class="sidebar__section">Time and leave</div>
-        <a class="sidebar__link @Active("Attendance")" aria-current="@Current("Attendance")" asp-controller="Attendance" asp-action="@(staff ? "Index" : "My")"><i class="bi bi-clock-history"></i>@(staff ? "Attendance" : "My attendance")</a>
-        <a class="sidebar__link @Active("Leave")" aria-current="@Current("Leave")" asp-controller="Leave" asp-action="@(staff ? "Index" : "My")"><i class="bi bi-calendar2-check"></i>@(staff ? "Leave management" : "My leave")</a>
-        <a class="sidebar__link @Active("Holidays")" aria-current="@Current("Holidays")" asp-controller="Holidays" asp-action="Index"><i class="bi bi-calendar-heart"></i>Holidays</a>
+        <a class="sidebar__link @Active("Attendance")" aria-current="@Current("Attendance")" asp-controller="Attendance" asp-action="@(staff ? "Index" : "My")"><i class="bi bi-clock-history" aria-hidden="true"></i>@(staff ? "Attendance" : "My attendance")</a>
+        <a class="sidebar__link @Active("Leave")" aria-current="@Current("Leave")" asp-controller="Leave" asp-action="@(staff ? "Index" : "My")"><i class="bi bi-calendar2-check" aria-hidden="true"></i>@(staff ? "Leave management" : "My leave")</a>
+        <a class="sidebar__link @Active("Holidays")" aria-current="@Current("Holidays")" asp-controller="Holidays" asp-action="Index"><i class="bi bi-calendar-heart" aria-hidden="true"></i>Holidays</a>
 
         @if (staff)
         {
             <div class="sidebar__section">Lifecycle</div>
-            <a class="sidebar__link @Active("Onboarding")" aria-current="@Current("Onboarding")" asp-controller="Onboarding" asp-action="Index"><i class="bi bi-person-plus"></i>Onboarding</a>
-            <a class="sidebar__link @Active("Offboarding")" aria-current="@Current("Offboarding")" asp-controller="Offboarding" asp-action="Index"><i class="bi bi-person-dash"></i>Offboarding</a>
+            <a class="sidebar__link @Active("Onboarding")" aria-current="@Current("Onboarding")" asp-controller="Onboarding" asp-action="Index"><i class="bi bi-person-plus" aria-hidden="true"></i>Onboarding</a>
+            <a class="sidebar__link @Active("Offboarding")" aria-current="@Current("Offboarding")" asp-controller="Offboarding" asp-action="Index"><i class="bi bi-person-dash" aria-hidden="true"></i>Offboarding</a>
         }
 
         <div class="sidebar__section">Company</div>
-        <a class="sidebar__link @Active("Announcements")" aria-current="@Current("Announcements")" asp-controller="Announcements" asp-action="Index"><i class="bi bi-megaphone"></i>Announcements</a>
-        <a class="sidebar__link @Active("Documents")" aria-current="@Current("Documents")" asp-controller="Documents" asp-action="@(staff ? "Index" : "My")"><i class="bi bi-folder2-open"></i>Documents</a>
+        <a class="sidebar__link @Active("Announcements")" aria-current="@Current("Announcements")" asp-controller="Announcements" asp-action="Index"><i class="bi bi-megaphone" aria-hidden="true"></i>Announcements</a>
+        <a class="sidebar__link @Active("Documents")" aria-current="@Current("Documents")" asp-controller="Documents" asp-action="@(staff ? "Index" : "My")"><i class="bi bi-folder2-open" aria-hidden="true"></i>Documents</a>
 
         @if (staff)
         {
             <div class="sidebar__section">Insights</div>
-            <a class="sidebar__link @Active("Reports")" aria-current="@Current("Reports")" asp-controller="Reports" asp-action="Index"><i class="bi bi-bar-chart-line"></i>Reports</a>
+            <a class="sidebar__link @Active("Reports")" aria-current="@Current("Reports")" asp-controller="Reports" asp-action="Index"><i class="bi bi-bar-chart-line" aria-hidden="true"></i>Reports</a>
         }
 
         @if (isAdmin)
         {
             <div class="sidebar__section">Administration</div>
-            <a class="sidebar__link @Active("Users")" aria-current="@Current("Users")" asp-controller="Users" asp-action="Index"><i class="bi bi-person-gear"></i>User management</a>
-            <a class="sidebar__link @Active("LeaveTypes")" aria-current="@Current("LeaveTypes")" asp-controller="LeaveTypes" asp-action="Index"><i class="bi bi-tags"></i>Leave types</a>
-            <a class="sidebar__link @Active("Audit")" aria-current="@Current("Audit")" asp-controller="Audit" asp-action="Index"><i class="bi bi-shield-check"></i>Audit logs</a>
-            <a class="sidebar__link @Active("Settings")" aria-current="@Current("Settings")" asp-controller="Settings" asp-action="Index"><i class="bi bi-sliders"></i>Settings</a>
+            <a class="sidebar__link @Active("Users")" aria-current="@Current("Users")" asp-controller="Users" asp-action="Index"><i class="bi bi-person-gear" aria-hidden="true"></i>User management</a>
+            <a class="sidebar__link @Active("LeaveTypes")" aria-current="@Current("LeaveTypes")" asp-controller="LeaveTypes" asp-action="Index"><i class="bi bi-tags" aria-hidden="true"></i>Leave types</a>
+            <a class="sidebar__link @Active("Audit")" aria-current="@Current("Audit")" asp-controller="Audit" asp-action="Index"><i class="bi bi-shield-check" aria-hidden="true"></i>Audit logs</a>
+            <a class="sidebar__link @Active("Settings")" aria-current="@Current("Settings")" asp-controller="Settings" asp-action="Index"><i class="bi bi-sliders" aria-hidden="true"></i>Settings</a>
         }
     </nav>
 </aside>

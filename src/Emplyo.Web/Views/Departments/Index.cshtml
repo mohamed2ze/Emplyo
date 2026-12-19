@@ -9,7 +9,7 @@
         <p>@Model.TotalCount department(s) across the organization.</p>
     </div>
     <div class="page-head__actions">
-        <a class="btn btn-primary" asp-action="Create"><i class="bi bi-plus-lg"></i> Add department</a>
+        <a class="btn btn-primary" asp-action="Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add department</a>
     </div>
 </div>
 
@@ -28,7 +28,7 @@
                     <option value="false" selected="@(active == false)">Inactive</option>
                 </select>
             </div>
-            <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Search</button>
+            <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Search</button>
             <a class="btn btn-ghost" asp-action="Index">Clear</a>
         </form>
     </div>
@@ -40,7 +40,8 @@
         {
             <div class="table-wrap">
                 <table class="data-table">
-                    <thead><tr><th>Department</th><th>Head</th><th class="num">Employees</th><th class="num">Positions</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+                    <caption class="visually-hidden">Departments matching current filters</caption>
+                    <thead><tr><th scope="col">Department</th><th scope="col">Head</th><th scope="col" class="num">Employees</th><th scope="col" class="num">Positions</th><th scope="col">Status</th><th scope="col" class="text-end">Actions</th></tr></thead>
                     <tbody>
                     @foreach (var d in Model.Items)
                     {
@@ -52,8 +53,8 @@
                             <td>@Html.Raw(Ui.ActiveBadge(d.IsActive))</td>
                             <td>
                                 <div class="table-actions">
-                                    <a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@d.Id"><i class="bi bi-eye"></i></a>
-                                    <a class="btn btn-secondary btn-sm" asp-action="Edit" asp-route-id="@d.Id"><i class="bi bi-pencil"></i></a>
+                                    <a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@d.Id" aria-label="View @d.Name"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                                    <a class="btn btn-secondary btn-sm" asp-action="Edit" asp-route-id="@d.Id" aria-label="Edit @d.Name"><i class="bi bi-pencil" aria-hidden="true"></i></a>
                                 </div>
                             </td>
                         </tr>
@@ -65,7 +66,7 @@
         }
         else
         {
-            <div class="empty"><i class="bi bi-diagram-3"></i><h4>No departments yet</h4><p>Create a department to group employees and positions.</p><a class="btn btn-primary" asp-action="Create">Add department</a></div>
+            <div class="empty"><i class="bi bi-diagram-3" aria-hidden="true"></i><h4>No departments yet</h4><p>Create a department to group employees and positions.</p><a class="btn btn-primary" asp-action="Create">Add department</a></div>
         }
     </div>
 </div>

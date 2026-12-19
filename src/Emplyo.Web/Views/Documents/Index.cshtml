@@ -9,7 +9,7 @@
     <div class="page-head__text"><h1>Documents</h1><p>Securely stored employee documents. Downloads are authorized per request.</p></div>
     @if (employee is not null)
     {
-        <div class="page-head__actions"><a class="btn btn-primary" asp-action="Upload" asp-route-employeeId="@employee.Id"><i class="bi bi-upload"></i> Upload document</a></div>
+        <div class="page-head__actions"><a class="btn btn-primary" asp-action="Upload" asp-route-employeeId="@employee.Id"><i class="bi bi-upload" aria-hidden="true"></i> Upload document</a></div>
     }
 </div>
 
@@ -22,13 +22,13 @@
                 @foreach (var e in employees) { <option value="@e.Id" selected="@(employeeId == e.Id)">@e.FullName (@e.EmployeeNumber)</option> }
             </select>
         </div>
-        <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> View documents</button>
+        <button class="btn btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> View documents</button>
     </form>
 </div></div>
 
 @if (employee is null)
 {
-    <div class="card"><div class="card__body"><div class="empty"><img class="empty__art" src="~/img/illustrations/documents.png" alt="" /><h4>Select an employee</h4><p>Choose an employee to view and manage their documents.</p></div></div></div>
+    <div class="card"><div class="card__body"><div class="empty"><picture><source srcset="~/img/illustrations/documents.webp" type="image/webp" /><img src="~/img/illustrations/documents.png" class="empty__art" alt="" width="384" height="384" loading="lazy" decoding="async" /></picture><h4>Select an employee</h4><p>Choose an employee to view and manage their documents.</p></div></div></div>
 }
 else
 {

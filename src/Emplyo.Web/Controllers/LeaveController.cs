@@ -82,6 +82,24 @@ public class LeaveController : Controller
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    [HttpGet]
+    public async Task<IActionResult> Preview(int? leaveTypeId, DateOnly? startDate, DateOnly? endDate, bool isHalfDay, CancellationToken ct)
+    {
+        if (!_currentUser.EmployeeId.HasValue)
+            return Json(new { ok = false, error = "No employee record is linked to your account." });
+        if (!leaveTypeId.HasValue || !startDate.HasValue || !endDate.HasValue)
+            return Json(new { ok = false, error = "Select a leave type and both dates." });
+
+        var preview = await _leave.PreviewAsync(_currentUser.EmployeeId.Value, new LeaveRequestFormDto
+        {
+            LeaveTypeId = leaveTypeId.Value,
+            StartDate = startDate.Value,
+            EndDate = endDate.Value,
+            IsHalfDay = isHalfDay
+        }, ct);
+        return Json(preview);
+    }
+
     public async Task<IActionResult> Details(int id, CancellationToken ct)
     {
         var request = await _leave.GetByIdAsync(id, ct);
@@ -110,6 +128,18 @@ public class LeaveController : Controller
     [HttpPost]
     public async Task<IActionResult> Reject(int id, LeaveDecisionDto decision, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(decision.Comments))
+        {
+            TempData["Error"] = "A rejection reason is required.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "The rejection reason could not be saved. Keep it under 500 characters.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         await _leave.RejectAsync(id, decision, ct);
         TempData["Success"] = "Leave request rejected.";
         return RedirectToAction(nameof(Details), new { id });

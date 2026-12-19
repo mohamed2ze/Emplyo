@@ -97,15 +97,29 @@ public class BrowserSmokeTests
         await page.GetByLabel("Start date").FillAsync(start.ToString("yyyy-MM-dd"));
         await page.GetByLabel("End date").FillAsync(start.ToString("yyyy-MM-dd"));
         await page.GetByLabel("Reason / notes").FillAsync("Browser smoke test");
+        await page.WaitForFunctionAsync(
+            "() => document.querySelector('.leave-preview__value')?.textContent?.includes('1 working day')");
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Submit request" }).ClickAsync();
 
         await page.WaitForURLAsync("**/Leave/Details/*");
         Assert.Equal("Annual Leave request", await page.Locator("h1").InnerTextAsync());
         Assert.Contains("Pending", await page.Locator(".badge-status").First.InnerTextAsync());
 
-        page.Dialog += async (_, dialog) => await dialog.AcceptAsync();
-        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Cancel request" }).ClickAsync();
+        var cancel = page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Cancel request" });
+        await cancel.ClickAsync();
+        var confirm = page.Locator("#confirm-dialog");
+        await confirm.WaitForAsync();
+        Assert.True(await confirm.EvaluateAsync<bool>("dialog => dialog.open"));
+        await confirm.Locator("[data-confirm-cancel]").ClickAsync();
+        await confirm.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        Assert.Contains("Pending", await page.Locator(".badge-status").First.InnerTextAsync());
+
+        await cancel.ClickAsync();
+        await confirm.WaitForAsync();
+        await confirm.Locator("[data-confirm-ok]").ClickAsync();
         await page.GetByText("This request was cancelled.").WaitForAsync();
+        await page.WaitForFunctionAsync(
+            "() => document.querySelector('.badge-status')?.textContent?.includes('Cancelled')");
     }
 
     [Fact]

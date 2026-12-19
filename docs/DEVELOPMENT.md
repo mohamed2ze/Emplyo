@@ -86,9 +86,11 @@ are missing, so deployment or automation jobs fail visibly instead of silently.
   `EmploymentStatusPolicy`), Application services using EF Core InMemory with
   lightweight fakes for cross-cutting interfaces, and security-sensitive helpers
   such as CSV escaping and file storage. Announcement visibility, leave balance and
-  holiday rules, attendance time-zone handling, document validation, notification
-  ownership, user-administration consistency, reporting aggregates, and paging
-  boundaries all have focused tests.
+  holiday rules, leave preview/working-day calculation, attendance time-zone
+  handling, document validation, notification ownership, user-administration
+  consistency, reporting aggregates, paging boundaries, and UI formatting helpers
+  (`Ui.HumanizeIdentifier`, `HumanizeAction`, `HumanizeKey`, `HumanizeMetadata`)
+  all have focused tests.
 - **Integration tests** (`Emplyo.IntegrationTests`) boot the real application with
   `WebApplicationFactory<Program>` against a dedicated **`Emplyo_Test`** SQL Server
   database (derived from `DefaultConnection`, overridable with
@@ -99,13 +101,17 @@ are missing, so deployment or automation jobs fail visibly instead of silently.
   rejection, account lockout, safe error redirects, security headers, photo and
   document authorization, password-reset host-header handling and enumeration
   resistance, authentication rate limiting, session invalidation after role
-  changes, production-safe demo seeding, and CSV export safety.
+  changes, production-safe demo seeding, CSV export safety, role-scoped global
+  search, and leave preview validation.
 - **Browser smoke tests** (`Emplyo.E2ETests`) launch the real application on Kestrel
   and drive Chromium through Playwright. The fixture migrates and seeds a dedicated
   **`Emplyo_E2E`** database derived from the configured test connection, then covers
   login, personal navigation, access-denied behavior, CSV download, settings access,
-  leave submission/cancellation, empty-state illustrations, and basic accessibility
-  structure. Install the Chromium browser once with the command in the table above.
+  leave submission/preview/cancellation with the custom confirmation dialog,
+  empty-state and WebP illustrations, basic accessibility structure, global search
+  keyboard navigation and role scoping, mobile navigation focus handling, and the
+  login password toggle/Caps Lock hint. Install the Chromium browser once with the
+  command in the table above.
 - **Coverage** uses the existing `coverlet.collector` package and emits Cobertura
   reports; `scripts/coverage.sh` merges the unit and integration reports and
   enforces the ratchet (defaults: 57% lines, 63% branches; override with
@@ -153,4 +159,8 @@ and CI job are the source of truth.
 - Keep the Domain layer free of EF Core / ASP.NET Core references.
 - Add new business rules in Application services and cover them with unit tests.
 - Do not add automatic migrations or destructive database operations to startup.
-- Run `dotnet build` and both test suites before considering a change complete.
+- Run `dotnet build` and all three test suites before considering a change complete.
+- Static illustrations are committed as PNG fallbacks alongside `.webp` variants;
+  when replacing one, regenerate its `.webp` copy (for example with `ffmpeg -y -i
+  <file>.png -c:v libwebp -quality 82 -compression_level 6 <file>.webp`), keep
+  intrinsic `width`/`height` attributes, and never modify `assets/`.

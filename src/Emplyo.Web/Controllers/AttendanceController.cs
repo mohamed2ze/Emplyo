@@ -1,6 +1,7 @@
 using Emplyo.Application.Attendance;
 using Emplyo.Application.Common.Interfaces;
 using Emplyo.Application.Employees;
+using Emplyo.Domain.Exceptions;
 using Emplyo.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -55,8 +56,15 @@ public class AttendanceController : Controller
     {
         var employeeId = _currentUser.EmployeeId;
         if (!employeeId.HasValue) return BadRequest(new { success = false, message = "No employee record is linked to your account." });
-        await _attendance.ClockInAsync(employeeId.Value, ct);
-        return Ok(new { success = true, message = "Clocked in." });
+        try
+        {
+            await _attendance.ClockInAsync(employeeId.Value, ct);
+        }
+        catch (Exception ex) when (ex is BusinessRuleException or ConflictException)
+        {
+            return BadRequest(new { success = false, message = ex.Message });
+        }
+        return Ok(await ClockStateAsync(employeeId.Value, "Clocked in.", ct));
     }
 
     [HttpPost]
@@ -65,8 +73,44 @@ public class AttendanceController : Controller
     {
         var employeeId = _currentUser.EmployeeId;
         if (!employeeId.HasValue) return BadRequest(new { success = false, message = "No employee record is linked to your account." });
-        await _attendance.ClockOutAsync(employeeId.Value, ct);
-        return Ok(new { success = true, message = "Clocked out." });
+        try
+        {
+            await _attendance.ClockOutAsync(employeeId.Value, ct);
+        }
+        catch (Exception ex) when (ex is BusinessRuleException or ConflictException)
+        {
+            return BadRequest(new { success = false, message = ex.Message });
+        }
+        return Ok(await ClockStateAsync(employeeId.Value, "Clocked out.", ct));
+    }
+
+    private async Task<object> ClockStateAsync(int employeeId, string message, CancellationToken ct)
+    {
+        var today = await _attendance.GetTodayAsync(employeeId, ct);
+        var tz = await _settings.GetOrganizationTimeZoneAsync(ct);
+        var clockIn = today.ClockInUtc.HasValue ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(today.ClockInUtc.Value, DateTimeKind.Utc), tz) : (DateTime?)null;
+        var clockOut = today.ClockOutUtc.HasValue ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(today.ClockOutUtc.Value, DateTimeKind.Utc), tz) : (DateTime?)null;
+        double? workedHours = today.ClockInUtc.HasValue && today.ClockOutUtc.HasValue
+            ? Math.Round((today.ClockOutUtc.Value - today.ClockInUtc.Value).TotalHours, 2)
+            : null;
+
+        return new
+        {
+            success = true,
+            message,
+            canClockIn = today.CanClockIn,
+            canClockOut = today.CanClockOut,
+            clockInUtc = today.ClockInUtc.HasValue
+                ? new DateTimeOffset(DateTime.SpecifyKind(today.ClockInUtc.Value, DateTimeKind.Utc))
+                : (DateTimeOffset?)null,
+            clockOutUtc = today.ClockOutUtc.HasValue
+                ? new DateTimeOffset(DateTime.SpecifyKind(today.ClockOutUtc.Value, DateTimeKind.Utc))
+                : (DateTimeOffset?)null,
+            clockInDisplay = clockIn?.ToString("HH:mm") ?? "—",
+            clockOutDisplay = clockOut?.ToString("HH:mm") ?? "—",
+            status = today.Status?.ToString(),
+            workedHours
+        };
     }
 
     [Authorize(Policy = Policies.HrOrAdmin)]

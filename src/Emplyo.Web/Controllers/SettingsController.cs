@@ -19,6 +19,13 @@ public class SettingsViewModel
     [StringLength(10)]
     public string WorkDayStart { get; set; } = "09:00";
     public IReadOnlyList<(string Key, string Value, string? Description)> All { get; set; } = Array.Empty<(string, string, string?)>();
+    public IReadOnlyList<string> TimeZones { get; set; } = Array.Empty<string>();
+
+    public static IReadOnlyList<string> AllTimeZones { get; } = TimeZoneInfo.GetSystemTimeZones()
+        .Select(t => t.Id)
+        .Distinct(StringComparer.Ordinal)
+        .OrderBy(id => id, StringComparer.Ordinal)
+        .ToArray();
 }
 
 [Authorize(Policy = Policies.Administrator)]
@@ -42,7 +49,8 @@ public class SettingsController : Controller
             OrganizationName = await _settings.GetAsync(AppSettingsService.OrganizationNameKey, "Emplyo", ct),
             OrganizationTimeZone = await _settings.GetAsync(AppSettingsService.OrganizationTimeZoneKey, "UTC", ct),
             WorkDayStart = await _settings.GetAsync(AppSettingsService.WorkDayStartKey, "09:00", ct),
-            All = await _settings.GetAllAsync(ct)
+            All = await _settings.GetAllAsync(ct),
+            TimeZones = SettingsViewModel.AllTimeZones
         };
         return View(model);
     }
@@ -69,6 +77,7 @@ public class SettingsController : Controller
         if (!ModelState.IsValid)
         {
             model.All = await _settings.GetAllAsync(ct);
+            model.TimeZones = SettingsViewModel.AllTimeZones;
             return View(model);
         }
 

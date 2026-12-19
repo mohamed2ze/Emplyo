@@ -1,10 +1,16 @@
 @model IReadOnlyList<NotificationDto>
+@{
+    var unreadCount = Model.Count(n => !n.IsRead);
+}
 <div class="page-head">
-    <div class="page-head__text"><h1>Notifications</h1><p>Leave decisions, approvals and announcements.</p></div>
-    @if (Model.Any(n => !n.IsRead))
+    <div class="page-head__text">
+        <h1>Notifications</h1>
+        <p>Leave decisions, approvals and announcements. @(unreadCount > 0 ? $"{unreadCount} unread." : "You are all caught up.")</p>
+    </div>
+    @if (unreadCount > 0)
     {
         <div class="page-head__actions">
-            <form asp-action="MarkAllRead" method="post"><button class="btn btn-secondary" type="submit"><i class="bi bi-check2-all"></i> Mark all as read</button></form>
+            <form asp-action="MarkAllRead" method="post"><button class="btn btn-secondary" type="submit"><i class="bi bi-check2-all" aria-hidden="true"></i> Mark all as read</button></form>
         </div>
     }
 </div>
@@ -14,19 +20,25 @@
         <div class="notif-list">
             @foreach (var n in Model)
             {
-                <div class="notif-item @(n.IsRead ? "" : "unread")">
-                    <div class="notif-item__icon"><i class="bi @(n.Type switch { NotificationType.LeaveApproved => "bi-check-circle", NotificationType.LeaveRejected => "bi-x-circle", NotificationType.LeaveSubmitted => "bi-send", NotificationType.Announcement => "bi-megaphone", _ => "bi-bell" })"></i></div>
+                <div class="notif-item @(n.IsRead ? "" : "unread")" id="notification-@n.Id" data-notif-row>
+                    <div class="notif-item__icon"><i class="bi @(n.Type switch { NotificationType.LeaveApproved => "bi-check-circle", NotificationType.LeaveRejected => "bi-x-circle", NotificationType.LeaveSubmitted => "bi-send", NotificationType.Announcement => "bi-megaphone", _ => "bi-bell" })" aria-hidden="true"></i></div>
                     <div class="flex-grow-1">
-                        <div class="d-flex justify-content-between gap-2">
-                            <strong>@n.Title</strong>
+                        <div class="d-flex justify-content-between gap-2 flex-wrap">
+                            <div>
+                                <strong class="notif-item__link">@n.Title</strong>
+                                @if (!n.IsRead)
+                                {
+                                    <span class="badge-soft ms-1">Unread</span>
+                                }
+                            </div>
                             <span class="text-muted small text-nowrap">@Tz.ToLocal(n.CreatedAtUtc).ToString("dd MMM HH:mm")</span>
                         </div>
                         <div class="text-muted">@n.Message</div>
                         <div class="mt-1 d-flex gap-2">
                             @if (!string.IsNullOrEmpty(n.Url))
                             {
-                                <form asp-action="MarkRead" asp-route-id="@n.Id" method="post">
-                                    <button class="btn btn-secondary btn-sm" type="submit"><i class="bi bi-box-arrow-up-right"></i> Open</button>
+                                <form asp-action="MarkRead" asp-route-id="@n.Id" method="post" data-notif-open>
+                                    <button class="btn btn-secondary btn-sm" type="submit"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Open</button>
                                 </form>
                             }
                             @if (!n.IsRead)
@@ -41,5 +53,5 @@
             }
         </div>
     }
-    else { <div class="empty"><i class="bi bi-bell-slash"></i><h4>No notifications</h4><p>Leave decisions and announcements appear here.</p></div> }
+    else { <div class="empty"><i class="bi bi-bell-slash" aria-hidden="true"></i><h4>No notifications</h4><p>Leave decisions and announcements appear here.</p></div> }
 </div></div>

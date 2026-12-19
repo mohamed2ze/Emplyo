@@ -243,6 +243,9 @@ public class LeaveService : ILeaveService
         if (IsSelf(request.Employee.UserId))
             throw new ForbiddenException("You cannot reject your own leave request.");
 
+        if (string.IsNullOrWhiteSpace(decision.Comments))
+            throw new BusinessRuleException("A rejection reason is required.");
+
         request.Status = LeaveRequestStatus.Rejected;
         request.DecisionByUserId = _currentUser.UserId;
         request.DecisionByName = _currentUser.DisplayName;
@@ -325,6 +328,54 @@ public class LeaveService : ILeaveService
 
     private bool IsSelf(string? ownerUserId)
         => !string.IsNullOrEmpty(ownerUserId) && ownerUserId == _currentUser.UserId;
+
+    public async Task<LeavePreviewDto> PreviewAsync(int employeeId, LeaveRequestFormDto dto, CancellationToken ct = default)
+    {
+        if (dto.EndDate < dto.StartDate)
+            return new LeavePreviewDto { Ok = false, Error = "The end date cannot be before the start date." };
+        if (dto.StartDate < DateOnly.FromDateTime(_clock.UtcNow).AddDays(-1))
+            return new LeavePreviewDto { Ok = false, Error = "Leave cannot be requested for a date in the past." };
+
+        var leaveType = await _db.LeaveTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == dto.LeaveTypeId, ct);
+        if (leaveType is null || !leaveType.IsActive)
+            return new LeavePreviewDto { Ok = false, Error = "Selected leave type is not available." };
+
+        if (dto.IsHalfDay && dto.StartDate != dto.EndDate)
+            return new LeavePreviewDto { Ok = false, Error = "A half-day request must start and end on the same date." };
+
+        var holidayDates = await GetHolidayDatesAsync(dto.StartDate, dto.EndDate, ct);
+        var workingDays = WorkingDayCalculator.CountWorkingDays(dto.StartDate, dto.EndDate, holidayDates);
+        if (workingDays <= 0m)
+            return new LeavePreviewDto { Ok = false, Error = "The selected dates contain no working days." };
+
+        var totalDays = dto.IsHalfDay ? 0.5m : workingDays;
+        var year = dto.StartDate.Year;
+        var balance = await _db.LeaveBalances.AsNoTracking()
+            .FirstOrDefaultAsync(b => b.EmployeeId == employeeId && b.LeaveTypeId == leaveType.Id && b.Year == year, ct);
+
+        var preview = new LeavePreviewDto
+        {
+            Ok = true,
+            LeaveTypeName = leaveType.Name,
+            IsPaid = leaveType.IsPaid,
+            IsHalfDay = dto.IsHalfDay,
+            WorkingDays = workingDays,
+            TotalDays = totalDays,
+            Remaining = balance?.Remaining
+        };
+
+        if (leaveType.IsPaid && balance is not null && balance.Remaining < totalDays)
+        {
+            preview.BalanceWarning =
+                $"Only {balance.Remaining:0.#} day(s) of {leaveType.Name} remain; this request needs {totalDays:0.#}.";
+        }
+        else if (leaveType.IsPaid && balance is null)
+        {
+            preview.BalanceWarning = $"No {leaveType.Name} balance is configured for {year}.";
+        }
+
+        return preview;
+    }
 
     private async Task<IReadOnlyList<DateOnly>> GetHolidayDatesAsync(DateOnly start, DateOnly end, CancellationToken ct)
     {

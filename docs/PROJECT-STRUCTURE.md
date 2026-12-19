@@ -91,15 +91,15 @@ The composition root and presentation layer.
 
 | Folder | Contents |
 | --- | --- |
-| `Controllers/` | One controller per feature area (thin; delegate to Application services) |
+| `Controllers/` | One controller per feature area (thin; delegate to Application services); `SearchController` exposes the authenticated, role-scoped `GET /Search?q=` JSON endpoint used by the global search dialog |
 | `Views/` | `Views/<Controller>/<Action>.cshtml` + `Views/Shared/` partials/layouts |
 | `ViewModels/` | Strongly typed form/view models for complex pages (entities are never bound directly) |
-| `Services/` | HTTP-specific services: `CurrentUserService`, `EmployeePhotoService`, `TimeZoneProvider`, `Csv`, `Ui`, `ImageUploads`, `CliCommands`, `DemoAccountCatalog`, `ApplicationUserClaimsPrincipalFactory` |
+| `Services/` | HTTP-specific services: `CurrentUserService`, `EmployeePhotoService`, `TimeZoneProvider`, `Csv`, `Ui` (status badges, enum labels, and `HumanizeIdentifier`/`HumanizeAction`/`HumanizeKey`/`HumanizeMetadata` audit formatting), `ImageUploads`, `CliCommands`, `DemoAccountCatalog`, `ApplicationUserClaimsPrincipalFactory` |
 | `Authorization/` | `Roles` (re-exporting `AppRoles`) and `Policies` constants |
 | `Security/` | Security-headers middleware (CSP, nosniff, framing, cache/referrer policy) |
 | `Filters/` | `DomainExceptionFilter` (domain exceptions → friendly responses) |
 | `HealthChecks/` | `DatabaseHealthCheck` (`GET /health`) |
-| `wwwroot/` | `css/emplyo.css`, `js/emplyo.js`, `img/`, `lib/` |
+| `wwwroot/` | `css/emplyo.css` (design-system components and responsive rules), `js/emplyo.js` (toasts, sidebar, confirm dialog, dirty guard, validation wiring, charts, clock, password toggle, leave preview, notifications, global search, table affordances), `img/`, `lib/` |
 
 Entry points:
 
@@ -113,8 +113,8 @@ Entry points:
 | Project | Scope | Layout |
 | --- | --- | --- |
 | `Emplyo.UnitTests` | Domain + Application business rules, plus infrastructure helpers | One file per area (`LeaveServiceTests`, …) + `TestSupport/` fakes |
-| `Emplyo.IntegrationTests` | Real HTTP, real Identity, real SQL Server, database constraints | `EmplyoWebAppFactory` (boots the app against the `Emplyo_Test` database) + `TestInfrastructure` helpers + test classes |
-| `Emplyo.E2ETests` | Real Chromium browser through Playwright against the running app | `EmplyoE2EFixture` (starts Kestrel, migrates/seeds `Emplyo_E2E`) + workflow tests |
+| `Emplyo.IntegrationTests` | Real HTTP, real Identity, real SQL Server, database constraints, search scoping, leave preview | `EmplyoWebAppFactory` (boots the app against the `Emplyo_Test` database) + `TestInfrastructure` helpers + test classes |
+| `Emplyo.E2ETests` | Real Chromium browser through Playwright against the running app | `EmplyoE2EFixture` (starts Kestrel, migrates/seeds `Emplyo_E2E`) + workflow tests, including confirm dialog, global search, mobile sidebar, and login toggle checks |
 
 Integration tests use a dedicated **`Emplyo_Test`** database derived from
 `DefaultConnection` (override with `EMPLYO_TEST_CONNECTION`). The database is
@@ -146,6 +146,10 @@ operations at startup. See [ARCHITECTURE.md](ARCHITECTURE.md).
 - `src/Emplyo.Web/wwwroot/img/` — optimized runtime copies of the branding
   (e.g. 512×512 icon). Used by the application. `wwwroot/img/illustrations/`
   holds the transparent vector-style login, error, and empty-state illustrations.
+  Static images ship as PNG fallbacks plus `.webp` partners served through
+  `<picture>`; regenerate a WebP copy with
+  `ffmpeg -y -i image.png -c:v libwebp -quality 82 -compression_level 6 image.webp`
+  (no build step is required, and the source files in `assets/` are kept as-is).
 - `src/Emplyo.Web/Resources/EmployeePhotos/` — downscaled seeded demo employee
   photos embedded as assembly resources. They are not in `wwwroot` and are served
   only through the authorized `/Employees/Photo/{id}` action.

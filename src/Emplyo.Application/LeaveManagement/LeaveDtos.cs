@@ -70,6 +70,19 @@ public class LeaveDecisionDto
     public string? Comments { get; set; }
 }
 
+public class LeavePreviewDto
+{
+    public bool Ok { get; set; } = true;
+    public string? Error { get; set; }
+    public string LeaveTypeName { get; set; } = string.Empty;
+    public bool IsPaid { get; set; }
+    public bool IsHalfDay { get; set; }
+    public decimal WorkingDays { get; set; }
+    public decimal TotalDays { get; set; }
+    public decimal? Remaining { get; set; }
+    public string? BalanceWarning { get; set; }
+}
+
 public class LeaveBalanceDto
 {
     public int LeaveTypeId { get; set; }
@@ -148,6 +161,7 @@ public interface ILeaveService
     Task CancelAsync(int id, int? actingEmployeeId, bool isPrivileged, CancellationToken ct = default);
     Task<IReadOnlyList<LeaveBalanceDto>> GetBalancesAsync(int employeeId, int? year = null, CancellationToken ct = default);
     Task<int> GetPendingCountAsync(int? employeeId = null, CancellationToken ct = default);
+    Task<LeavePreviewDto> PreviewAsync(int employeeId, LeaveRequestFormDto dto, CancellationToken ct = default);
 }
 
 public interface ILeaveTypeService
