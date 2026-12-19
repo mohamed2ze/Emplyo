@@ -108,8 +108,9 @@ public class UiEnhancementTests
 
         var password = page.GetByLabel("Password", new PageGetByLabelOptions { Exact = true });
         await password.FillAsync("Secret123!");
-        var toggle = page.GetByRole(AriaRole.Button, new() { Name = "Show password" });
-        await toggle.ClickAsync();
+        var toggle = page.Locator("[data-password-toggle]");
+        Assert.Equal("Show password", await toggle.GetAttributeAsync("aria-label"));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show password" }).ClickAsync();
 
         Assert.Equal("text", await password.GetAttributeAsync("type"));
         Assert.Equal("true", await toggle.GetAttributeAsync("aria-pressed"));

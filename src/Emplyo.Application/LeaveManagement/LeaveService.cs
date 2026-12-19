@@ -50,6 +50,7 @@ public class LeaveService : ILeaveService
             var term = filter.Search.Trim();
             query = query.Where(l => l.Employee.FirstName.Contains(term)
                 || l.Employee.LastName.Contains(term)
+                || (l.Employee.FirstName + " " + l.Employee.LastName).Contains(term)
                 || l.Employee.EmployeeNumber.Contains(term));
         }
 

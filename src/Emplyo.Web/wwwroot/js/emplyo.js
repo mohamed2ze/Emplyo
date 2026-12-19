@@ -1008,6 +1008,11 @@
         });
 
         document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && dialog.open) {
+                e.preventDefault();
+                close();
+                return;
+            }
             if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
                 e.preventDefault();
                 if (dialog.open) close(); else open();

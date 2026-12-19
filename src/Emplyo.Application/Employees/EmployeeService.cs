@@ -36,6 +36,7 @@ public class EmployeeService : IEmployeeService
             query = query.Where(e =>
                 e.FirstName.Contains(term) ||
                 e.LastName.Contains(term) ||
+                (e.FirstName + " " + e.LastName).Contains(term) ||
                 e.EmployeeNumber.Contains(term) ||
                 e.WorkEmail.Contains(term));
         }

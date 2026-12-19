@@ -50,6 +50,13 @@ public class SearchAndPreviewTests
             && i.Title.Contains("Lena Haddad")
             && i.Url.Contains($"/Employees/Details/{lenaId}"));
         Assert.Contains(payload.Items, i => i.Group == "Leave requests" && i.Url.StartsWith("/Leave/Details/", StringComparison.Ordinal));
+
+        var fullName = await SearchAsync(client, "Lena Haddad");
+        Assert.Equal("Lena Haddad", fullName.Query);
+        Assert.Contains(fullName.Items, i =>
+            i.Group == "Employees"
+            && i.Title.Contains("Lena Haddad")
+            && i.Url.Contains($"/Employees/Details/{lenaId}"));
     }
 
     [Fact]
