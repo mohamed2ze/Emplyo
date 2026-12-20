@@ -1,5 +1,5 @@
 # Multi-stage build for the Emplyo web application.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 COPY Emplyo.sln ./
