@@ -131,7 +131,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           languages: csharp
           build-mode: manual
@@ -143,7 +143,7 @@ jobs:
         run: dotnet build Emplyo.sln --configuration Release --no-restore
 
       - name: Analyze
-        uses: github/codeql-action/analyze@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
 
   security-scan:
     name: Security scan (Trivy)
@@ -159,7 +159,7 @@ jobs:
           persist-credentials: false
 
       - name: Scan repository filesystem
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -170,7 +170,7 @@ jobs:
 
       - name: Upload filesystem scan SARIF
         if: always()
-        uses: github/codeql-action/upload-sarif@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
@@ -179,7 +179,7 @@ jobs:
         run: docker build -t emplyo-web:scan .
 
       - name: Scan container image
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           scan-type: image
           image-ref: emplyo-web:scan
@@ -190,7 +190,7 @@ jobs:
 
       - name: Upload image scan SARIF
         if: always()
-        uses: github/codeql-action/upload-sarif@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image
