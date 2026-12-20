@@ -8,9 +8,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     services:
       mssql:
@@ -27,20 +37,23 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Set up .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: 10.0.x
 
-      - name: Restore
-        run: dotnet restore
+      - name: Restore (locked)
+        run: dotnet restore Emplyo.sln --locked-mode
+
+      - name: Verify formatting
+        run: dotnet format Emplyo.sln --verify-no-changes --no-restore
 
       - name: Build
-        run: dotnet build --configuration Release --no-restore
+        run: dotnet build Emplyo.sln --configuration Release --no-restore
 
       - name: Check vulnerable dependencies
         run: |
@@ -66,21 +79,118 @@ jobs:
           exit 1
 
       - name: Unit tests
-        run: dotnet test tests/Emplyo.UnitTests --configuration Release --no-build --collect:"XPlat Code Coverage" --results-directory coverage/unit
+        run: >
+          dotnet test tests/Emplyo.UnitTests --configuration Release --no-build
+          --collect:"XPlat Code Coverage"
+          --logger "trx;LogFileName=unit.trx"
+          --results-directory TestResults/coverage/unit
 
       - name: Integration tests
-        run: dotnet test tests/Emplyo.IntegrationTests --configuration Release --no-build --collect:"XPlat Code Coverage" --results-directory coverage/integration
+        run: >
+          dotnet test tests/Emplyo.IntegrationTests --configuration Release --no-build
+          --collect:"XPlat Code Coverage"
+          --logger "trx;LogFileName=integration.trx"
+          --results-directory TestResults/coverage/integration
 
       - name: Coverage gate
-        run: python3 scripts/coverage_gate.py coverage
+        run: python3 scripts/coverage_gate.py TestResults/coverage
 
       - name: Browser smoke tests
-        run: dotnet test tests/Emplyo.E2ETests --configuration Release --no-build
+        run: >
+          dotnet test tests/Emplyo.E2ETests --configuration Release --no-build
+          --logger "trx;LogFileName=e2e.trx"
+          --results-directory TestResults/e2e
 
-      - name: Upload coverage reports
+      - name: Upload test results and coverage
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: coverage
-          path: coverage/**/coverage.cobertura.xml
+          name: test-results
+          path: |
+            TestResults/**/*.trx
+            TestResults/**/coverage.cobertura.xml
           if-no-files-found: warn
+
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        with:
+          languages: csharp
+          build-mode: manual
+
+      - name: Restore
+        run: dotnet restore Emplyo.sln --locked-mode
+
+      - name: Build for analysis
+        run: dotnet build Emplyo.sln --configuration Release --no-restore
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+
+  security-scan:
+    name: Security scan (Trivy)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Scan repository filesystem
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: sarif
+          output: trivy-fs.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+
+      - name: Upload filesystem scan SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+
+      - name: Build container image
+        run: docker build -t emplyo-web:scan .
+
+      - name: Scan container image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          scan-type: image
+          image-ref: emplyo-web:scan
+          format: sarif
+          output: trivy-image.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+
+      - name: Upload image scan SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image

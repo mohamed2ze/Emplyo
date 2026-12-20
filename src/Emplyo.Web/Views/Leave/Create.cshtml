@@ -36,7 +36,23 @@
                         <span asp-validation-for="EndDate" class="validation"></span>
                     </div>
                     <div class="field">
-                        <label class="checkbox"><input asp-for="IsHalfDay" type="checkbox" /> <span>Half day (single date only)</span></label>
+                        <label asp-for="DayPortion">Working day portion</label>
+                        <select asp-for="DayPortion" class="form-select">
+                            <option value="@LeaveDayPortion.FullDay">Full day</option>
+                            <option value="@LeaveDayPortion.ThreeQuarterDay">Three-quarter day (0.75)</option>
+                            <option value="@LeaveDayPortion.HalfDay">Half day (0.5)</option>
+                            <option value="@LeaveDayPortion.QuarterDay">Quarter day (0.25)</option>
+                        </select>
+                        <span class="hint">Partial days apply to single-date requests only.</span>
+                    </div>
+                    <div class="field">
+                        <label asp-for="DaySession">Session</label>
+                        <select asp-for="DaySession" class="form-select">
+                            <option value="@LeaveDaySession.None">Full working day</option>
+                            <option value="@LeaveDaySession.Morning">Morning</option>
+                            <option value="@LeaveDaySession.Afternoon">Afternoon</option>
+                        </select>
+                        <span class="hint">Optional for partial days.</span>
                     </div>
                     <div class="field span-2">
                         <label asp-for="Reason">Reason / notes</label>

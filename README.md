@@ -55,19 +55,33 @@ administration.
 - **Attendance** — clock in/out, late detection based on a configurable work-day
   start, corrections with audit trail, summaries and reports.
 - **Leave management** — configurable leave types, balances, holiday-aware
-  working-day calculation, request/approval/rejection/cancellation workflows with
-  notifications.
+  working-day calculation, full/three-quarter/half/quarter-day requests with
+  optional morning/afternoon sessions, cross-year requests, annual accrual and
+  year-end carry-over via explicit CLI commands, request/approval/rejection/
+  cancellation workflows with notifications.
 - **Onboarding & offboarding** — checklists, templates, task tracking, and
   controlled termination that preserves history.
-- **Announcements** — audience targeting, scheduling, publishing, and archiving.
-- **In-app notifications** for leave and workflow events, linking to authorized pages.
+- **Employee CSV import** — bulk import from a CSV file through the UI or the
+  `import-employees` CLI command, with per-row error reporting and duplicate
+  skipping.
+- **Announcements** — audience targeting, scheduling, publishing, and archiving,
+  with one-time announcement notification emails queued through the durable
+  outbox.
+- **In-app notifications** with real-time SignalR push, linking to authorized pages.
 - **Document management** — validated uploads, server-generated filenames, storage
-  outside the web root, authorized downloads, confidential documents.
+  outside the web root, authorized downloads, confidential documents, cleanup of
+  orphaned files on failure, and optional ClamAV malware scanning.
 - **Reporting & CSV export** — headcount, status, leave utilization, attendance,
-  and employee directory, with formula-injection-safe CSV output.
+  and employee directory, with formula-injection-safe CSV output, plus a
+  per-employee data-subject export and operator-run retention cleanup.
 - **Audit logging** of important operations.
 - **User & account management** — ASP.NET Core Identity, role assignment, lockout,
-  password reset, secure first-administrator provisioning.
+  password reset, secure first-administrator provisioning, and opt-in TOTP
+  multi-factor authentication with recovery codes (optional enforcement for
+  privileged roles).
+- **Durable email delivery** — MailKit SMTP transport behind a retried database
+  outbox; password-reset and announcement emails are queued rather than sent
+  inline.
 - **Administrative settings** — organization name, IANA time zone, work-day start.
 
 ## Technology stack
@@ -75,12 +89,15 @@ administration.
 | Area | Technology |
 | --- | --- |
 | Runtime | .NET 10 (net10.0) |
-| Web | ASP.NET Core MVC, Razor, Bootstrap 5, Bootstrap Icons, Chart.js |
+| Web | ASP.NET Core MVC, Razor, Bootstrap 5, Bootstrap Icons, Chart.js, SignalR |
 | Data | EF Core 10, `Microsoft.EntityFrameworkCore.SqlServer` |
 | Database | Microsoft SQL Server (2022/2025 verified) |
-| Identity | ASP.NET Core Identity (cookie authentication) |
-| Testing | xUnit, `Microsoft.AspNetCore.Mvc.Testing`, Microsoft Playwright, EF Core (real SQL Server) |
-| Tooling | .NET CLI, `dotnet-ef`, User Secrets, Docker Compose |
+| Identity | ASP.NET Core Identity (cookie authentication, TOTP MFA) |
+| Email | MailKit SMTP + durable database outbox |
+| Observability | Serilog, OpenTelemetry (OTLP when configured) |
+| Security scanning | ClamAV optional malware scan, CodeQL, Trivy, NuGet audit |
+| Testing | xUnit, SQLite in-memory unit tests, `Microsoft.AspNetCore.Mvc.Testing`, Microsoft Playwright (with axe WCAG 2.1 AA scans) |
+| Tooling | .NET CLI, `dotnet-ef`, User Secrets, Docker Compose, locked NuGet restore |
 
 ## Solution architecture
 
@@ -95,7 +112,7 @@ Emplyo/
 │   ├── Emplyo.Infrastructure/# EF Core DbContext, Identity, migrations, external services
 │   └── Emplyo.Web/           # MVC controllers, Razor views, design system, composition root
 ├── tests/
-│   ├── Emplyo.UnitTests/         # Business-rule unit tests (EF InMemory)
+│   ├── Emplyo.UnitTests/         # Business-rule unit tests (SQLite in-memory)
 │   ├── Emplyo.IntegrationTests/  # Real HTTP + real SQL Server tests
 │   └── Emplyo.E2ETests/          # Real Chromium browser smoke tests
 ├── docs/
@@ -175,16 +192,25 @@ Do not use `sa` in production. No credentials are stored in source control.
 | Setting | Purpose | Default |
 | --- | --- | --- |
 | `ConnectionStrings:DefaultConnection` | SQL Server connection string | *(required)* |
+| `Storage:Provider` | Document storage backend (`Local` is the only built-in provider; register a custom `IFileStorageService` for object storage) | `Local` |
 | `Storage:DocumentsRoot` | Private document/upload root (outside web root) | `<content-root>/App_Data/documents` |
+| `DataProtection:KeysDirectory` | Persistent Data Protection key ring location | `<content-root>/App_Data/DataProtection-Keys` |
 | `App:PublicBaseUrl` | Absolute public HTTPS URL used in password-reset links (required in production when email is enabled) | *(empty)* |
 | `Security:AuthRateLimitPerMinute` | Per-IP limit for login/reset POSTs | `30` |
 | `Security:SecurityStampValidationMinutes` | How often existing sessions revalidate role/activation changes | `5` |
 | `Security:KnownProxies` | Trusted reverse-proxy addresses for forwarded headers | loopback only |
+| `Security:RequireMfaForPrivileged` | Redirect Administrators/HR Managers without enrolled MFA to setup | `false` |
 | `Demo:Enabled` | Show one-click demo accounts on the login page (portfolio/demo deployments only) | `false` |
 | `Demo:Password` | Server-side password used by the demo login buttons; must match the seeded demo password | *(empty)* |
 | `AllowedHosts` | Host-header allow list enforced by ASP.NET Core | `localhost;127.0.0.1` (set production host names) |
 | `Email:Enabled` | Enable SMTP delivery of notification email | `false` |
-| `Email:Host` / `Port` / `UseSsl` / `FromAddress` / `FromName` | SMTP configuration | — |
+| `Email:Host` / `Port` / `UseSsl` / `UserName` / `Password` / `TimeoutSeconds` / `FromAddress` / `FromName` | MailKit SMTP configuration | — |
+| `EmailOutbox:MaxAttempts` / `BatchSize` / `PollIntervalSeconds` / `BaseRetryDelaySeconds` / `ProcessingTimeoutMinutes` | Durable outbox retry and polling policy | `5` / `20` / `10` / `60` / `5` |
+| `Announcements:Email:PollIntervalSeconds` / `BatchSize` | Scheduled announcement email queueing | `60` / `10` |
+| `MalwareScanning:Enabled` / `Host` / `Port` / `TimeoutSeconds` | ClamAV `clamd` INSTREAM scanning; disabled by default | `false` / `localhost` / `3310` / `10` |
+| `DataRetention:AuditLogRetentionDays` / `NotificationRetentionDays` | Windows used by the explicit `apply-retention` CLI task | `730` / `180` |
+| `OpenTelemetry:ServiceName` / `OtlpEndpoint` | OTLP traces/metrics service name and collector endpoint; exporters are no-ops while empty | `Emplyo` / *(empty)* |
+| `Serilog` | Structured logging configuration (console plus rolling files under `App_Data/logs`) | see `appsettings.json` |
 
 At runtime, organization name, time zone, and work-day start are stored in the
 `AppSettings` table (seeded with `Emplyo`, `UTC` and `09:00`) and edited from
@@ -294,7 +320,23 @@ helper starts it when needed and waits until it accepts connections:
 ./scripts/dev.sh migrate         # ensure DB, then run a maintenance command
 ```
 
-Health check: `GET /health` returns `200` when SQL Server is reachable.
+Health checks:
+- `GET /health/live` — process-only liveness (no dependency checks).
+- `GET /health/ready` — readiness including SQL Server connectivity.
+- `GET /health` — backwards-compatible alias for readiness.
+
+Maintenance commands (`dotnet run --project src/Emplyo.Web -- <command>`):
+
+| Command | Purpose |
+| --- | --- |
+| `migrate` | Apply EF Core migrations and ensure roles/baseline settings |
+| `seed-admin` | Provision the first administrator |
+| `seed-dev-data` | Insert fictional development data (Development only) |
+| `accrue-leave --year <YYYY>` | Create missing per-employee leave balances for a year (optional first-year proration) |
+| `rollover-leave --year <YYYY>` | Carry unused balances into the next year, capped by `MaxCarryOverDays` |
+| `import-employees --file <path>` | Import employees from CSV with per-row reporting |
+| `export-employee --employee-id <id> --out <path>` | Write a CSV data-subject export for one employee |
+| `apply-retention` | Delete expired audit logs, notifications, and delivered outbox rows |
 
 ## Running tests
 
@@ -327,13 +369,17 @@ Coverage is collected with the existing Coverlet collector and enforced by
 ./scripts/coverage.sh
 ```
 
-The gate currently requires at least 57% line and 63% branch coverage; override
-with `EMPLYO_MIN_LINE_COVERAGE` / `EMPLYO_MIN_BRANCH_COVERAGE` when reviewing the
+The gate requires at least 65% line and 73% branch coverage over application
+code (generated EF migration snapshots/designers are excluded); override with
+`EMPLYO_MIN_LINE_COVERAGE` / `EMPLYO_MIN_BRANCH_COVERAGE` when reviewing the
 ratchet deliberately.
 
-CI runs the build, unit, integration, and browser suites against a SQL Server
-service container, checks for vulnerable NuGet packages, enforces the coverage
-ratchet, and uploads the coverage reports. Run the audit locally with:
+CI (`.github/workflows/ci.yml`) restores with lock files (`--locked-mode`),
+verifies formatting, builds in Release with zero warnings, audits vulnerable
+NuGet packages, runs unit/integration coverage + TRX logging, enforces the
+coverage gate, runs the browser/axe suite, uploads test artifacts, and runs
+CodeQL plus Trivy filesystem/image scans. Dependabot (`.github/dependabot.yml`)
+keeps NuGet and GitHub Actions versions current. Run the audit locally with:
 
 ```bash
 dotnet list Emplyo.sln package --vulnerable --include-transitive
@@ -383,15 +429,20 @@ Summary of the verified build/test state:
 - ASP.NET Core Identity with a 12+ character password policy, lockout after 5
   failed attempts, generic failure messages, and secure cookies.
 - Per-IP rate limiting on login, forgot-password, and reset-password POSTs.
+- TOTP multi-factor authentication with recovery codes; privileged-role
+  enforcement can be enabled with `Security:RequireMfaForPrivileged`.
 - Password-reset links use a configured public HTTPS base URL, not the request
-  Host header; reset responses do not reveal whether an account exists.
+  Host header; reset emails are queued through the durable outbox and reset
+  responses do not reveal whether an account exists.
 - Global CSRF protection (auto-validated antiforgery token on unsafe verbs).
 - Resource-based authorization for employee details/photos, leave, attendance,
   and document access.
-- Security headers: CSP, nosniff, frame denial, referrer and permissions policy;
+- Strict security headers: CSP with same-origin scripts **and styles** (no
+  `'unsafe-inline'`), nosniff, frame denial, referrer and permissions policy;
   sensitive pages are `no-store`.
-- Documents stored outside the web root with server-generated filenames; content
-  types are server-derived; every download is authorized.
+- Uploads are stored outside the web root with server-generated filenames;
+  content types are server-derived; every download is authorized; optional
+  ClamAV scanning (`MalwareScanning:Enabled=true`) rejects infected files.
 - Profile photos validated by extension and file signature; replaced uploads
   are deleted, and seeded demo photos are embedded resources served only
   through the authorized photo endpoint.
@@ -417,21 +468,35 @@ and Data Protection keys in named volumes.
 
 ## Known limitations
 
-- Email delivery is optional and disabled by default; password-reset emails are
-  suppressed when it is disabled (admin-driven reset is available).
-- Multi-factor authentication is not implemented.
+- Email delivery is optional and disabled by default; password-reset and
+  announcement emails stay queued in the outbox until SMTP is enabled and
+  `App:PublicBaseUrl` is configured.
+- MFA is available to every user and enforce-able for privileged roles, but
+  enforcement defaults to off (`Security:RequireMfaForPrivileged=false`) so
+  existing deployments must opt in.
+- Only local filesystem document storage ships in the box (`Storage:Provider=Local`);
+  object storage requires registering a custom `IFileStorageService`.
+- Malware scanning is optional and disabled by default; enable ClamAV
+  (`MalwareScanning:Enabled=true`) with a reachable `clamd` instance for active
+  scanning.
 - Authentication rate limiting uses the directly observed client IP; configure
   `Security:KnownProxies` (or edge rate limits) when behind a reverse proxy.
-- No SAST/DAST or container-image scanning is configured; NuGet dependency
-  auditing is configured in CI. See
+- CodeQL, Trivy, formatting checks, dependency auditing, and locked restores are
+  configured in CI; hosted scan results require a GitHub-hosted run. See
   [`docs/security/SECURITY_AUDIT.md`](docs/security/SECURITY_AUDIT.md).
 - Leave policy is configurable but does not encode any specific jurisdiction's
   employment law — review policies for your jurisdiction.
-- No malware scanning is implemented for uploads (documented, not claimed).
-- No real-time push (no SignalR); notifications are pull-based.
+- Leave accrual, rollover, and data retention are explicit operator CLI tasks
+  and are not scheduled automatically; run them from your scheduler/cron.
+- Real-time notifications use SignalR with in-process backplane; scale-out needs
+  a shared backplane.
 - Audit logs are append-only through the application; there is no external WORM
   storage guarantee.
-- Partial-day leave is limited to a single half day.
+- Partial-day leave supports quarter, half, and three-quarter days, optionally
+  scoped to a morning or afternoon session; it does not support arbitrary hourly
+  leave durations.
+- Data-subject exports and retention cleanup are operator CLI workflows; there is
+  no self-service privacy portal.
 
 ## Further documentation
 

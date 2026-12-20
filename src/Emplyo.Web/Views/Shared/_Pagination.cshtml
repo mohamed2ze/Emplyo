@@ -34,7 +34,7 @@
             }
             else
             {
-                <span class="page-link disabled" aria-disabled="true" aria-label="Previous page"><i class="bi bi-chevron-left" aria-hidden="true"></i></span>
+                <span class="page-link disabled" aria-disabled="true"><i class="bi bi-chevron-left" aria-hidden="true"></i><span class="visually-hidden">Previous page</span></span>
             }
             @for (var p = windowStart; p <= windowEnd; p++)
             {
@@ -55,7 +55,7 @@
             }
             else
             {
-                <span class="page-link disabled" aria-disabled="true" aria-label="Next page"><i class="bi bi-chevron-right" aria-hidden="true"></i></span>
+                <span class="page-link disabled" aria-disabled="true"><i class="bi bi-chevron-right" aria-hidden="true"></i><span class="visually-hidden">Next page</span></span>
             }
         </nav>
     }

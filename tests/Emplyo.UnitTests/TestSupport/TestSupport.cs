@@ -1,7 +1,9 @@
 using Emplyo.Application.Common.Interfaces;
+using Emplyo.Application.Common.Models;
 using Emplyo.Domain.Entities;
 using Emplyo.Domain.Enums;
 using Emplyo.Infrastructure.Persistence;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Emplyo.UnitTests.TestSupport;
@@ -10,10 +12,25 @@ public static class TestDb
 {
     public static AppDbContext Create()
     {
+        // A private in-memory SQLite connection exercises real relational
+        // constraints, transactions and unique indexes instead of EF InMemory.
+        var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        // Unit tests seed focused aggregates without every related row; keep
+        // relational unique indexes and concurrency tokens while allowing
+        // isolated seeds. Integration/E2E suites verify foreign keys.
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "PRAGMA foreign_keys = OFF;";
+            command.ExecuteNonQuery();
+        }
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase($"emplyo-unit-{Guid.NewGuid()}")
+            .UseSqlite(connection)
+            .EnableSensitiveDataLogging()
             .Options;
-        return new AppDbContext(options);
+        var context = new AppDbContext(options);
+        context.Database.EnsureCreated();
+        return context;
     }
 }
 
@@ -59,6 +76,97 @@ public class FakeNotifications : INotificationService
         NotificationType type = NotificationType.General, CancellationToken ct = default)
     {
         Calls.Add(new NotificationCall(null, role, title, message, url, type));
+        return Task.CompletedTask;
+    }
+
+    public Task NotifyRolesAsync(IEnumerable<string> roles, string title, string message, string? url = null,
+        NotificationType type = NotificationType.General, CancellationToken ct = default)
+    {
+        foreach (var role in roles.Distinct(StringComparer.Ordinal))
+            Calls.Add(new NotificationCall(null, role, title, message, url, type));
+        return Task.CompletedTask;
+    }
+}
+
+public class FakeTransactions : ITransactionRunner
+{
+    public int Calls { get; private set; }
+
+    public Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> action,
+        System.Data.IsolationLevel isolationLevel = System.Data.IsolationLevel.ReadCommitted,
+        CancellationToken ct = default)
+    {
+        Calls++;
+        return action(ct);
+    }
+
+    public async Task ExecuteAsync(Func<CancellationToken, Task> action,
+        System.Data.IsolationLevel isolationLevel = System.Data.IsolationLevel.ReadCommitted,
+        CancellationToken ct = default)
+    {
+        Calls++;
+        await action(ct);
+    }
+}
+
+public class FakeScanner : IMalwareScanner
+{
+    public MalwareScanResult Result { get; set; } = MalwareScanResult.Clean;
+    public Exception? ExceptionToThrow { get; set; }
+    public int ScanCalls { get; private set; }
+
+    public Task<MalwareScanResult> ScanAsync(Stream content, string fileName, CancellationToken ct = default)
+    {
+        ScanCalls++;
+        if (ExceptionToThrow is not null) throw ExceptionToThrow;
+        return Task.FromResult(Result);
+    }
+}
+
+public class FakeRealtimeNotifier : IRealtimeNotifier
+{
+    public List<(string UserId, string Title, string Message, string? Url, NotificationType Type)> Sent { get; } = new();
+    public Exception? ThrowOnNotify { get; set; }
+
+    public Task NotifyUserAsync(string userId, string title, string message, string? url, NotificationType type,
+        CancellationToken ct = default)
+    {
+        if (ThrowOnNotify is not null) throw ThrowOnNotify;
+        Sent.Add((userId, title, message, url, type));
+        return Task.CompletedTask;
+    }
+}
+
+public class FakeEmailQueue : IEmailQueue
+{
+    public List<(string To, string Subject, string Html)> Enqueued { get; } = new();
+    public Exception? ThrowOnEnqueue { get; set; }
+    public int ProcessCalls { get; private set; }
+
+    public Task EnqueueAsync(string toEmail, string subject, string htmlBody, CancellationToken ct = default)
+    {
+        if (ThrowOnEnqueue is not null) throw ThrowOnEnqueue;
+        Enqueued.Add((toEmail, subject, htmlBody));
+        return Task.CompletedTask;
+    }
+
+    public Task<int> ProcessPendingAsync(int maxMessages = 20, CancellationToken ct = default)
+    {
+        ProcessCalls++;
+        return Task.FromResult(Enqueued.Count);
+    }
+}
+
+public class FakeEmailSender : IAppEmailSender
+{
+    public bool IsEnabled { get; set; }
+    public List<(string To, string Subject, string Html)> Sent { get; } = new();
+    public Exception? ThrowOnSend { get; set; }
+
+    public Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken ct = default)
+    {
+        if (ThrowOnSend is not null) throw ThrowOnSend;
+        Sent.Add((toEmail, subject, htmlBody));
         return Task.CompletedTask;
     }
 }
@@ -197,6 +305,30 @@ public class FakeIdentityService : IIdentityService
         => Task.FromResult<IReadOnlyList<AppUserInfo>>(
             Users.Values.Where(u => u.IsActive && u.Roles.Contains(role)).ToList());
 
+    public Task<PagedResult<AppUserInfo>> GetPagedAsync(string? search, string? role, int page, int pageSize, CancellationToken ct = default)
+    {
+        var (normalizedPage, normalizedSize) = Paging.Normalize(page, pageSize);
+        var users = Users.Values.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            users = users.Where(u => (u.Email?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || u.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+        if (!string.IsNullOrWhiteSpace(role))
+            users = users.Where(u => u.Roles.Contains(role));
+        var ordered = users.OrderBy(u => u.DisplayName).ToList();
+        var items = ordered.Skip((normalizedPage - 1) * normalizedSize).Take(normalizedSize).ToList();
+        return Task.FromResult(PagedResult<AppUserInfo>.Create(items, normalizedPage, normalizedSize, ordered.Count));
+    }
+
+    public Task<IReadOnlyList<AppUserInfo>> GetActiveUsersInRolesAsync(IEnumerable<string> roles, CancellationToken ct = default)
+    {
+        var set = roles.Distinct(StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+        return Task.FromResult<IReadOnlyList<AppUserInfo>>(
+            Users.Values.Where(u => u.IsActive && u.Roles.Any(set.Contains)).ToList());
+    }
+
     public Task SetRolesAsync(string userId, IReadOnlyCollection<string> roles, CancellationToken ct = default)
     {
         if (Users.TryGetValue(userId, out var user)) user.Roles = roles.ToList();
@@ -214,6 +346,9 @@ public class FakeIdentityService : IIdentityService
 
     public Task RefreshSecurityStampAsync(string userId, CancellationToken ct = default)
         => Task.CompletedTask;
+
+    public Task<int> CountRecoveryCodesAsync(string userId, CancellationToken ct = default)
+        => Task.FromResult(0);
 
     public Task RecordLoginAsync(string userId, CancellationToken ct = default)
     {

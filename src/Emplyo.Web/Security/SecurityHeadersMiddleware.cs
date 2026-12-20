@@ -9,7 +9,7 @@ public static class SecurityHeadersExtensions
         "frame-ancestors 'none'; " +
         "form-action 'self'; " +
         "script-src 'self'; " +
-        "style-src 'self' 'unsafe-inline'; " +
+        "style-src 'self'; " +
         "img-src 'self' data:; " +
         "font-src 'self'; " +
         "connect-src 'self'; " +

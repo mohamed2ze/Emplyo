@@ -29,6 +29,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       Storage__DocumentsRoot: /var/lib/emplyo/documents
+      DataProtection__KeysDirectory: /home/app/.aspnet/DataProtection-Keys
       # Adjust this to point at your existing SQL Server. Never commit real secrets.
       # For production use a least-privilege login and a trusted server certificate
       # (TrustServerCertificate=False). True is for local self-signed instances.

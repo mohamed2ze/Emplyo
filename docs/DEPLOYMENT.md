@@ -19,7 +19,9 @@ export ASPNETCORE_ENVIRONMENT=Production
 export ConnectionStrings__DefaultConnection="Server=<host>,1433;Database=Emplyo;User Id=<user>;Password=<pw>;Encrypt=True;TrustServerCertificate=False;MultipleActiveResultSets=True"
 export AllowedHosts="emplyo.yourcompany.com"
 export App__PublicBaseUrl="https://emplyo.yourcompany.com"
+export Storage__Provider="Local"
 export Storage__DocumentsRoot="/var/lib/emplyo/documents"
+export DataProtection__KeysDirectory="/var/lib/emplyo/dp-keys"
 export Email__Enabled="true"
 export Email__Host="smtp.yourcompany.com"
 export Email__Port="587"
@@ -28,11 +30,50 @@ export Email__UserName="<user>"
 export Email__Password="<pw>"
 export Email__FromAddress="no-reply@yourcompany.com"
 export Email__FromName="Emplyo"
+
+# Optional hardening / integrations
+export Security__RequireMfaForPrivileged="true"
+export MalwareScanning__Enabled="true"
+export MalwareScanning__Host="clamav"
+export MalwareScanning__Port="3310"
+export OpenTelemetry__OtlpEndpoint="http://otel-collector:4317"
+export DataRetention__AuditLogRetentionDays="730"
+export DataRetention__NotificationRetentionDays="180"
 ```
+
+`Storage:Provider` selects the document storage implementation. Only `Local`
+(filesystem, configured via `Storage:DocumentsRoot`) ships in the box; any other
+value fails fast at startup instructing adopters to register a custom
+`IFileStorageService`. `DataProtection:KeysDirectory` defaults to
+`<content-root>/App_Data/DataProtection-Keys`; point it at durable storage so
+cookies/antiforgery tokens survive redeploys.
 
 `App__PublicBaseUrl` is required when email is enabled: password-reset links are
 built from it rather than from the request `Host` header. It must be an absolute
 HTTPS URL (optionally with a path prefix) and must match `AllowedHosts`.
+
+Email is delivered through MailKit behind a durable database outbox
+(`EmailOutboxMessages`): password-reset and announcement emails are queued in
+the same transaction as the business change and delivered by a background
+processor with retry/backoff (`EmailOutbox:MaxAttempts`, `BatchSize`,
+`PollIntervalSeconds`, `BaseRetryDelaySeconds`, `ProcessingTimeoutMinutes`).
+When `Email:Enabled=false` the processor is a successful no-op. Announcement
+emails are queued once per published/due announcement
+(`Announcements:Email:PollIntervalSeconds`, `BatchSize`).
+
+Malware scanning is opt-in via `MalwareScanning:Enabled=true`; it connects to a
+ClamAV `clamd` TCP endpoint (`Host`/`Port`/`TimeoutSeconds`) over INSTREAM and
+rejects uploads that fail or cannot be scanned. Leave it disabled only if upload
+scanning is handled elsewhere.
+
+`Security:RequireMfaForPrivileged=true` forces Administrators and HR Managers
+without enrolled TOTP MFA to `/Account/TwoFactorSetup` before using the rest of
+the app. The default is `false`; enroll privileged accounts first, then enable.
+
+Structured logging uses Serilog (console plus rolling files under
+`App_Data/logs/emplyo-.log`, 14 files retained). OpenTelemetry tracing/metrics
+use OTLP exporters only when `OpenTelemetry:OtlpEndpoint` is set; otherwise the
+exporters are no-ops.
 
 `TrustServerCertificate=False` requires a SQL Server certificate trusted by the
 host. Use `TrustServerCertificate=True` only for local/self-signed development
@@ -70,10 +111,22 @@ dotnet run --project src/Emplyo.Web -- migrate
 # Provision the first administrator
 EMPLYO_ADMIN_EMAIL="admin@yourcompany.com" EMPLYO_ADMIN_PASSWORD="<strong-pw>" \
   dotnet run --project src/Emplyo.Web -- seed-admin
+
+# Housekeeping (explicit, never automatic at startup)
+dotnet run --project src/Emplyo.Web -- accrue-leave --year 2026
+dotnet run --project src/Emplyo.Web -- rollover-leave --year 2026
+dotnet run --project src/Emplyo.Web -- import-employees --file employees.csv
+dotnet run --project src/Emplyo.Web -- export-employee --employee-id 3 --out employee-3.csv
+dotnet run --project src/Emplyo.Web -- apply-retention
 ```
 
 `seed-dev-data` is refused unless `ASPNETCORE_ENVIRONMENT=Development`. Do not
 set `EMPLYO_ALLOW_DEV_SEED=true` on a deployment that contains real data.
+Leave accrual/rollover, CSV import/export, and retention are explicit operator
+tasks; schedule them externally (cron/systemd timer/orchestrator job) when
+needed. `apply-retention` respects `DataRetention:AuditLogRetentionDays` and
+`DataRetention:NotificationRetentionDays` (minimum effective window 30 days) and
+never deletes pending outbox messages.
 
 ### Portfolio demo deployment (fictional data only)
 
@@ -164,10 +217,13 @@ The image is hardened by default:
 - The compose service drops all Linux capabilities and sets
   `no-new-privileges`.
 - A Docker `HEALTHCHECK` polls `GET /health`; `docker compose ps` reports the
-  container as `healthy` or `unhealthy`.
+  container as `healthy` or `unhealthy`. `/health/live` (process-only) and
+  `/health/ready` (database included) are also available for orchestrator probes.
 - Uploaded documents and Data Protection keys are kept in the named volumes
   `emplyo_documents` and `emplyo_dp_keys`. Without them, documents are lost and
-  all sessions are invalidated whenever the container is recreated.
+  all sessions are invalidated whenever the container is recreated. The image
+  sets `DataProtection__KeysDirectory=/home/app/.aspnet/DataProtection-Keys` to
+  match the volume path.
 
 ### Maintenance commands
 
@@ -182,6 +238,11 @@ docker compose run --rm --entrypoint dotnet \
   -e EMPLYO_ADMIN_EMAIL="admin@yourcompany.com" \
   -e EMPLYO_ADMIN_PASSWORD="<strong-pw>" \
   emplyo-web Emplyo.Web.dll seed-admin
+
+# Housekeeping
+docker compose run --rm --entrypoint dotnet emplyo-web Emplyo.Web.dll accrue-leave --year 2026
+docker compose run --rm --entrypoint dotnet emplyo-web Emplyo.Web.dll rollover-leave --year 2026
+docker compose run --rm --entrypoint dotnet emplyo-web Emplyo.Web.dll apply-retention
 ```
 
 Build the image directly if preferred:
@@ -207,9 +268,17 @@ through your orchestrator's secret mechanism.
 
 ## Health checks and monitoring
 
-- Liveness/readiness: `GET /health` (checks SQL Server connectivity). The Docker
-  image declares a `HEALTHCHECK` against this endpoint.
-- Use structured logs (console) for aggregation; sensitive values are not logged.
+- Liveness: `GET /health/live` (process-only, no dependency checks). Use this
+  for container restart policies so a database outage does not cause a restart
+  storm.
+- Readiness: `GET /health/ready` (includes SQL Server connectivity). Use this
+  for load-balancer/orchestrator traffic routing. `GET /health` remains an alias
+  for readiness and is what the Docker image's `HEALTHCHECK` polls.
+- Structured logs (Serilog console + rolling files in `App_Data/logs`); sensitive
+  values are not logged. Optional OpenTelemetry traces/metrics over OTLP when
+  `OpenTelemetry:OtlpEndpoint` is configured.
+- Background processors (`EmailOutboxProcessor`, `AnnouncementEmailProcessor`)
+  run in-process; logs report delivery/summary failures without crashing the app.
 
 ## Hardening checklist
 
@@ -221,12 +290,20 @@ through your orchestrator's secret mechanism.
 - [ ] Dedicated least-privilege database login (no `sa`).
 - [ ] Secrets provided via environment variables or a secret manager.
 - [ ] Persistent volume for `Storage__DocumentsRoot`, backed up with the database.
-- [ ] Persistent volume for Data Protection keys when running in Docker
-      (`/home/app/.aspnet/DataProtection-Keys`), otherwise redeploys log out users.
+- [ ] Persistent volume for Data Protection keys (`DataProtection__KeysDirectory`,
+      `/home/app/.aspnet/DataProtection-Keys` in the image), otherwise redeploys
+      log out users.
+- [ ] Malware scanning enabled (`MalwareScanning__Enabled=true`) with a reachable
+      ClamAV `clamd` service.
+- [ ] Privileged accounts enrolled in TOTP MFA, then
+      `Security__RequireMfaForPrivileged=true` (after verifying enrollment).
+- [ ] SMTP configured and `Email__Enabled=true`; verify outbox delivery.
 - [ ] Regular SQL Server backups.
+- [ ] Schedule `accrue-leave`, `rollover-leave`, and `apply-retention` (and data
+      export for access requests) externally if required.
 - [ ] First administrator provisioned; default/demo accounts not used.
 - [ ] Organization time zone configured in Settings.
-- [ ] Email configured (or password resets handled by administrators).
+- [ ] OpenTelemetry collector configured if centralized observability is required.
 
 ## Upgrades
 

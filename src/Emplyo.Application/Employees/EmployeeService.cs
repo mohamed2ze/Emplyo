@@ -251,7 +251,8 @@ public class EmployeeService : IEmployeeService
         }, ct);
     }
 
-    public async Task<IReadOnlyList<ManagerOptionDto>> GetManagerOptionsAsync(int? excludeEmployeeId = null, CancellationToken ct = default)    {
+    public async Task<IReadOnlyList<ManagerOptionDto>> GetManagerOptionsAsync(int? excludeEmployeeId = null, CancellationToken ct = default)
+    {
         var query = _db.Employees.AsNoTracking()
             .Where(e => e.EmploymentStatus != EmploymentStatus.Terminated);
 

@@ -19,6 +19,10 @@
     <meta name="description" content="Emplyo employee management: employee records, attendance, leave, onboarding and HR reporting." />
     <meta name="theme-color" content="#172B4D" />
     <meta name="csrf-token" content="@csrfToken" />
+    @if (isAuthenticated)
+    {
+        <meta name="notifications-hub" content="@Url.Content("~/hubs/notifications")" />
+    }
     <partial name="_SocialMeta" />
     <link rel="icon" type="image/png" href="~/img/emplyo-icon.png" />
     <link rel="preload" href="~/lib/inter/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin />
@@ -45,7 +49,7 @@
 
                 <div class="topbar__spacer"></div>
 
-                <a asp-controller="Notifications" asp-action="Index" class="topbar__icon-btn" aria-label="@(unread > 0 ? $"Notifications, {unread} unread" : "Notifications")">
+                <a asp-controller="Notifications" asp-action="Index" class="topbar__icon-btn" data-notification-bell aria-label="@(unread > 0 ? $"Notifications, {unread} unread" : "Notifications")">
                     <i class="bi bi-bell" aria-hidden="true"></i>
                     @if (unread > 0)
                     {
@@ -61,6 +65,7 @@
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" asp-controller="Profile" asp-action="Index"><i class="bi bi-person me-2" aria-hidden="true"></i>My profile</a></li>
                         <li><a class="dropdown-item" asp-controller="Profile" asp-action="ChangePassword"><i class="bi bi-key me-2" aria-hidden="true"></i>Change password</a></li>
+                        <li><a class="dropdown-item" asp-controller="Account" asp-action="TwoFactorSetup"><i class="bi bi-shield-lock me-2" aria-hidden="true"></i>Two-factor authentication</a></li>
                         <li><hr class="dropdown-divider" /></li>
                         <li>
                             <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
@@ -105,6 +110,10 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/lib/chart.js/chart.umd.min.js"></script>
+    @if (isAuthenticated)
+    {
+        <script src="~/lib/signalr/signalr.min.js"></script>
+    }
     <script src="~/js/emplyo.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

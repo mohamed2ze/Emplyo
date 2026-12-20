@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Emplyo.UnitTests;
 
-public class LoggingEmailSenderTests
+public class MailKitEmailSenderTests
 {
     [Fact]
     public void Disabled_email_delivery_reports_disabled()
@@ -35,7 +35,7 @@ public class LoggingEmailSenderTests
     }
 
     [Fact]
-    public async Task Delivery_failures_are_contained()
+    public async Task Delivery_failures_are_surfaced_to_the_outbox_for_retry()
     {
         var sender = Create(new EmailOptions
         {
@@ -43,10 +43,12 @@ public class LoggingEmailSenderTests
             Host = "127.0.0.1",
             Port = 1,
             UseSsl = false,
-            FromAddress = "sender@test.local"
+            FromAddress = "sender@test.local",
+            TimeoutSeconds = 2
         });
 
-        await sender.SendAsync("recipient@test.local", "Subject", "<p>Body</p>");
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            sender.SendAsync("recipient@test.local", "Subject", "<p>Body</p>"));
     }
 
     [Fact]
@@ -71,8 +73,8 @@ public class LoggingEmailSenderTests
         Assert.Contains("<p>Reset link</p>", message);
     }
 
-    private static LoggingEmailSender Create(EmailOptions options)
-        => new(options, NullLogger<LoggingEmailSender>.Instance);
+    private static MailKitEmailSender Create(EmailOptions options)
+        => new(options, NullLogger<MailKitEmailSender>.Instance);
 
     private sealed class SmtpSink : IAsyncDisposable
     {

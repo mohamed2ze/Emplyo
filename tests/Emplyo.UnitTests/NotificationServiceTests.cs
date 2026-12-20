@@ -9,8 +9,9 @@ namespace Emplyo.UnitTests;
 
 public class NotificationServiceTests
 {
-    private static NotificationService Create(AppDbContext db, FakeIdentityService? identity = null)
-        => new(db, identity ?? new FakeIdentityService(), new FakeClock());
+    private static NotificationService Create(AppDbContext db, FakeIdentityService? identity = null,
+        FakeRealtimeNotifier? realtime = null)
+        => new(db, identity ?? new FakeIdentityService(), new FakeClock(), realtime ?? new FakeRealtimeNotifier());
 
     [Fact]
     public async Task Notify_user_persists_the_notification()

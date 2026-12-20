@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Commit NuGet lock files so CI restores are deterministic and auditable. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,27 @@
+@model Emplyo.Web.Controllers.RecoveryCodesViewModel
+@{
+    ViewData["Title"] = "Recovery codes";
+}
+<div class="page-head">
+    <div class="page-head__text">
+        <h1>Recovery codes</h1>
+        <p>Save these codes now. They will not be shown again.</p>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card__body">
+        <div class="alert alert-warning">
+            Each code can be used once to sign in without your authenticator. Keep them somewhere
+            safe — for example a password manager. If you run out, generate new codes from the
+            two-factor setup page.
+        </div>
+        <ul class="recovery-codes">
+            @foreach (var code in Model.Codes)
+            {
+                <li><code>@code</code></li>
+            }
+        </ul>
+        <a class="btn btn-primary" asp-controller="Home" asp-action="Index">Continue to dashboard</a>
+    </div>
+</div>

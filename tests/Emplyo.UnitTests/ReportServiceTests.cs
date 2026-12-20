@@ -127,6 +127,7 @@ public class ReportServiceTests
         using var db = TestDb.Create();
         var engineering = await Seed.DepartmentAsync(db, "Engineering");
         var manager = AddEmployee(db, "EMP-1000", "M", "Manager", EmploymentStatus.Active, engineering.Id);
+        await db.SaveChangesAsync();
         var report = AddEmployee(db, "EMP-1001", "R", "Report", EmploymentStatus.Active, engineering.Id);
         report.ManagerId = manager.Id;
         AddEmployee(db, "EMP-1002", "T", "Terminated", EmploymentStatus.Terminated, engineering.Id);

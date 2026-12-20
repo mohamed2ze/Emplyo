@@ -27,8 +27,12 @@
                 <dt>Leave type</dt><dd>@Model.LeaveTypeName</dd>
                 <dt>Start date</dt><dd>@Model.StartDate.ToString("dddd, dd MMM yyyy")</dd>
                 <dt>End date</dt><dd>@Model.EndDate.ToString("dddd, dd MMM yyyy")</dd>
-                <dt>Half day</dt><dd>@(Model.IsHalfDay ? "Yes" : "No")</dd>
-                <dt>Total days</dt><dd>@Model.TotalDays.ToString("0.#")</dd>
+                <dt>Day portion</dt><dd>@(Model.DayPortion switch { LeaveDayPortion.ThreeQuarterDay => "Three-quarter day (0.75)", LeaveDayPortion.HalfDay => "Half day (0.5)", LeaveDayPortion.QuarterDay => "Quarter day (0.25)", _ => "Full day" })</dd>
+                @if (Model.DaySession != LeaveDaySession.None)
+                {
+                    <dt>Session</dt><dd>@Model.DaySession</dd>
+                }
+                <dt>Total days</dt><dd>@Model.TotalDays.ToString("0.##")</dd>
                 <dt>Reason</dt><dd>@(string.IsNullOrWhiteSpace(Model.Reason) ? "—" : Model.Reason)</dd>
                 <dt>Requested</dt><dd>@Tz.ToLocal(Model.CreatedAtUtc).ToString("dd MMM yyyy HH:mm")</dd>
             </dl>

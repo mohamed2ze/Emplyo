@@ -36,6 +36,8 @@ public class LeaveRequestListItemDto
 public class LeaveRequestDetailDto : LeaveRequestListItemDto
 {
     public bool IsHalfDay { get; set; }
+    public LeaveDayPortion DayPortion { get; set; } = LeaveDayPortion.FullDay;
+    public LeaveDaySession DaySession { get; set; } = LeaveDaySession.None;
     public string? Reason { get; set; }
     public string? DecisionByName { get; set; }
     public DateTime? DecisionAtUtc { get; set; }
@@ -59,8 +61,18 @@ public class LeaveRequestFormDto
     [Display(Name = "Half day")]
     public bool IsHalfDay { get; set; }
 
+    [Display(Name = "Working day portion")]
+    public LeaveDayPortion DayPortion { get; set; } = LeaveDayPortion.FullDay;
+
+    [Display(Name = "Session")]
+    public LeaveDaySession DaySession { get; set; } = LeaveDaySession.None;
+
     [StringLength(500)]
     public string? Reason { get; set; }
+
+    /// <summary>Resolves the requested portion, keeping the legacy half-day flag compatible.</summary>
+    public LeaveDayPortion EffectivePortion
+        => IsHalfDay && DayPortion == LeaveDayPortion.FullDay ? LeaveDayPortion.HalfDay : DayPortion;
 }
 
 public class LeaveDecisionDto
@@ -77,6 +89,8 @@ public class LeavePreviewDto
     public string LeaveTypeName { get; set; } = string.Empty;
     public bool IsPaid { get; set; }
     public bool IsHalfDay { get; set; }
+    public LeaveDayPortion DayPortion { get; set; } = LeaveDayPortion.FullDay;
+    public LeaveDaySession DaySession { get; set; } = LeaveDaySession.None;
     public decimal WorkingDays { get; set; }
     public decimal TotalDays { get; set; }
     public decimal? Remaining { get; set; }
@@ -102,6 +116,8 @@ public class LeaveTypeDto
     public decimal DefaultAnnualEntitlement { get; set; }
     public bool RequiresApproval { get; set; }
     public bool IsActive { get; set; }
+    public decimal MaxCarryOverDays { get; set; }
+    public bool ProrateFirstYear { get; set; }
     public int RequestCount { get; set; }
 }
 
@@ -119,6 +135,13 @@ public class LeaveTypeFormDto
     [Range(0, 365)]
     [Display(Name = "Default annual entitlement (days)")]
     public decimal DefaultAnnualEntitlement { get; set; }
+
+    [Range(0, 365)]
+    [Display(Name = "Maximum carry-over days")]
+    public decimal MaxCarryOverDays { get; set; }
+
+    [Display(Name = "Prorate first year for new hires")]
+    public bool ProrateFirstYear { get; set; }
 
     [Display(Name = "Requires approval")]
     public bool RequiresApproval { get; set; } = true;
@@ -151,6 +174,22 @@ public class HolidayFormDto
     public bool IsRecurringAnnually { get; set; }
 }
 
+public class LeaveAccrualResultDto
+{
+    public int ProcessedEmployees { get; set; }
+    public int CreatedBalances { get; set; }
+    public int UpdatedBalances { get; set; }
+    public IReadOnlyList<string> Messages { get; set; } = Array.Empty<string>();
+}
+
+public class LeaveRolloverResultDto
+{
+    public int ProcessedBalances { get; set; }
+    public decimal CarriedDays { get; set; }
+    public int ExpiredBalances { get; set; }
+    public IReadOnlyList<string> Messages { get; set; } = Array.Empty<string>();
+}
+
 public interface ILeaveService
 {
     Task<PagedResult<LeaveRequestListItemDto>> GetPagedAsync(LeaveFilter filter, CancellationToken ct = default);
@@ -162,6 +201,22 @@ public interface ILeaveService
     Task<IReadOnlyList<LeaveBalanceDto>> GetBalancesAsync(int employeeId, int? year = null, CancellationToken ct = default);
     Task<int> GetPendingCountAsync(int? employeeId = null, CancellationToken ct = default);
     Task<LeavePreviewDto> PreviewAsync(int employeeId, LeaveRequestFormDto dto, CancellationToken ct = default);
+}
+
+public interface ILeaveAdministrationService
+{
+    /// <summary>
+    /// Ensures every non-terminated employee has a current-year balance row for each
+    /// active paid leave type, prorating the first year for new hires when the leave
+    /// type requests it. Idempotent: existing rows are never overwritten.
+    /// </summary>
+    Task<LeaveAccrualResultDto> AccrueAsync(int year, CancellationToken ct = default);
+
+    /// <summary>
+    /// Carries unused days from the previous year into the current year, honouring each
+    /// leave type's <c>MaxCarryOverDays</c>. Excess days expire. Safe to re-run.
+    /// </summary>
+    Task<LeaveRolloverResultDto> RolloverAsync(int fromYear, CancellationToken ct = default);
 }
 
 public interface ILeaveTypeService

@@ -1,3 +1,5 @@
+using System.Data;
+using Emplyo.Application.Common;
 using Emplyo.Application.Common.Interfaces;
 using Emplyo.Application.Common.Models;
 using Emplyo.Domain.Entities;
@@ -144,7 +146,14 @@ public class AttendanceService : IAttendanceService
             existing.UpdatedAtUtc = now;
         }
 
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (DatabaseErrors.IsUniqueViolation(ex))
+        {
+            throw new ConflictException("You have already clocked in today.");
+        }
         await _audit.RecordAsync(new AuditEntry
         {
             Action = "Attendance.ClockIn",
@@ -239,7 +248,14 @@ public class AttendanceService : IAttendanceService
         record.CorrectedAtUtc = now;
         record.UpdatedAtUtc = now;
 
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (DatabaseErrors.IsUniqueViolation(ex))
+        {
+            throw new ConflictException("An attendance record already exists for this employee and date.");
+        }
 
         await _audit.RecordAsync(new AuditEntry
         {

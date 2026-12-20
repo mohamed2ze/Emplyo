@@ -27,8 +27,12 @@ public partial class DatabaseInitializer
         {
             user = new ApplicationUser
             {
-                UserName = email, Email = email, EmailConfirmed = true,
-                DisplayName = displayName, IsActive = true, CreatedAtUtc = DateTime.UtcNow
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true,
+                DisplayName = displayName,
+                IsActive = true,
+                CreatedAtUtc = DateTime.UtcNow
             };
             var result = await _userManager.CreateAsync(user, password);
             if (!result.Succeeded)

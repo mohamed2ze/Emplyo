@@ -10,7 +10,7 @@ namespace Emplyo.UnitTests;
 public class LeaveServiceTests
 {
     private static LeaveService Create(AppDbContext db, FakeCurrentUser user, FakeClock clock)
-        => new(db, new FakeAudit(), user, new FakeNotifications(), clock);
+        => new(db, new FakeAudit(), user, new FakeNotifications(), clock, new FakeSettings(), new FakeTransactions());
 
     [Fact]
     public async Task Submit_rejects_end_before_start()
@@ -380,7 +380,7 @@ public class LeaveServiceTests
         var employee = await Seed.EmployeeAsync(db);
         var audit = new FakeAudit();
         var notifications = new FakeNotifications();
-        var service = new LeaveService(db, audit, new FakeCurrentUser(), notifications, new FakeClock());
+        var service = new LeaveService(db, audit, new FakeCurrentUser(), notifications, new FakeClock(), new FakeSettings(), new FakeTransactions());
 
         await service.SubmitAsync(employee.Id, new LeaveRequestFormDto
         {
@@ -453,7 +453,7 @@ public class LeaveServiceTests
         await Seed.BalanceAsync(db, employee.Id, type.Id, 2026, entitlement: 20);
 
         var notifications = new FakeNotifications();
-        var service = new LeaveService(db, new FakeAudit(), new FakeCurrentUser { UserId = "approver" }, notifications, new FakeClock());
+        var service = new LeaveService(db, new FakeAudit(), new FakeCurrentUser { UserId = "approver" }, notifications, new FakeClock(), new FakeSettings(), new FakeTransactions());
         var id = await service.SubmitAsync(employee.Id, new LeaveRequestFormDto
         {
             LeaveTypeId = type.Id,

@@ -10,12 +10,15 @@ public class NotificationService : INotificationService, INotificationQueryServi
     private readonly IApplicationDbContext _db;
     private readonly IIdentityService _identity;
     private readonly IDateTimeProvider _clock;
+    private readonly IRealtimeNotifier _realtime;
 
-    public NotificationService(IApplicationDbContext db, IIdentityService identity, IDateTimeProvider clock)
+    public NotificationService(IApplicationDbContext db, IIdentityService identity, IDateTimeProvider clock,
+        IRealtimeNotifier realtime)
     {
         _db = db;
         _identity = identity;
         _clock = clock;
+        _realtime = realtime;
     }
 
     public async Task NotifyUserAsync(string userId, string title, string message, string? url = null,
@@ -24,28 +27,48 @@ public class NotificationService : INotificationService, INotificationQueryServi
         if (string.IsNullOrEmpty(userId)) return;
         _db.Notifications.Add(new Notification
         {
-            UserId = userId, Title = title, Message = message, Url = url, Type = type,
+            UserId = userId,
+            Title = title,
+            Message = message,
+            Url = url,
+            Type = type,
             CreatedAtUtc = _clock.UtcNow
         });
         await _db.SaveChangesAsync(ct);
+        await _realtime.NotifyUserAsync(userId, title, message, url, type, ct);
     }
 
     public async Task NotifyRoleAsync(string role, string title, string message, string? url = null,
         NotificationType type = NotificationType.General, CancellationToken ct = default)
+        => await NotifyRolesAsync(new[] { role }, title, message, url, type, ct);
+
+    public async Task NotifyRolesAsync(IEnumerable<string> roles, string title, string message, string? url = null,
+        NotificationType type = NotificationType.General, CancellationToken ct = default)
     {
-        var users = await _identity.GetUsersInRoleAsync(role, ct);
-        if (users.Count == 0) return;
+        var recipients = await _identity.GetActiveUsersInRolesAsync(roles, ct);
+        if (recipients.Count == 0) return;
 
         var now = _clock.UtcNow;
-        foreach (var user in users)
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var user in recipients)
         {
+            if (!seen.Add(user.Id)) continue;
             _db.Notifications.Add(new Notification
             {
-                UserId = user.Id, Title = title, Message = message, Url = url, Type = type,
+                UserId = user.Id,
+                Title = title,
+                Message = message,
+                Url = url,
+                Type = type,
                 CreatedAtUtc = now
             });
         }
-        await _db.SaveChangesAsync(ct);
+        if (seen.Count > 0)
+        {
+            await _db.SaveChangesAsync(ct);
+            foreach (var userId in seen)
+                await _realtime.NotifyUserAsync(userId, title, message, url, type, ct);
+        }
     }
 
     public async Task<IReadOnlyList<NotificationDto>> GetForUserAsync(string userId, bool unreadOnly = false, int take = 30, CancellationToken ct = default)
@@ -56,8 +79,13 @@ public class NotificationService : INotificationService, INotificationQueryServi
         return await query.OrderByDescending(n => n.CreatedAtUtc).Take(take)
             .Select(n => new NotificationDto
             {
-                Id = n.Id, Title = n.Title, Message = n.Message, Url = n.Url,
-                Type = n.Type, IsRead = n.IsRead, CreatedAtUtc = n.CreatedAtUtc
+                Id = n.Id,
+                Title = n.Title,
+                Message = n.Message,
+                Url = n.Url,
+                Type = n.Type,
+                IsRead = n.IsRead,
+                CreatedAtUtc = n.CreatedAtUtc
             }).ToListAsync(ct);
     }
 

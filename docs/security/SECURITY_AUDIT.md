@@ -10,6 +10,14 @@
 > This report records the state of the repository at the time of the audit. It is
 > not a certification, a penetration test, or proof that no vulnerabilities
 > remain. Security is an ongoing process.
+>
+> **Post-audit updates (December 2026):** later roadmap work added TOTP MFA with
+> recovery codes and optional privileged enforcement, optional ClamAV malware
+> scanning, a strict CSP without inline styles, durable email outbox delivery,
+> data-retention and data-export CLI tooling, and CodeQL/Trivy CI scanning plus
+> Dependabot. See [SECURITY.md](../SECURITY.md), [DEPLOYMENT.md](../DEPLOYMENT.md),
+> and [DEVELOPMENT.md](../DEVELOPMENT.md) for the current state; this report
+> remains the dated snapshot of the original assessment and remediation.
 
 ---
 

@@ -5,6 +5,7 @@ using Emplyo.Domain.Entities;
 using Emplyo.Domain.Enums;
 using Emplyo.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Emplyo.Application.Announcements;
 
@@ -13,12 +14,22 @@ public class AnnouncementService : IAnnouncementService
     private readonly IApplicationDbContext _db;
     private readonly IAuditService _audit;
     private readonly IDateTimeProvider _clock;
+    private readonly IIdentityService _identity;
+    private readonly IEmailQueue _emailQueue;
+    private readonly IAppEmailSender _email;
+    private readonly ILogger<AnnouncementService> _logger;
 
-    public AnnouncementService(IApplicationDbContext db, IAuditService audit, IDateTimeProvider clock)
+    public AnnouncementService(IApplicationDbContext db, IAuditService audit, IDateTimeProvider clock,
+        IIdentityService identity, IEmailQueue emailQueue, IAppEmailSender email,
+        ILogger<AnnouncementService> logger)
     {
         _db = db;
         _audit = audit;
         _clock = clock;
+        _identity = identity;
+        _emailQueue = emailQueue;
+        _email = email;
+        _logger = logger;
     }
 
     public async Task<PagedResult<AnnouncementListItemDto>> GetPagedAsync(string? search, bool? published, int page, int pageSize, CancellationToken ct = default)
@@ -83,10 +94,17 @@ public class AnnouncementService : IAnnouncementService
         if (a is null) return null;
         return new AnnouncementDetailDto
         {
-            Id = a.Id, Title = a.Title, Body = a.Body, Audience = a.Audience,
-            DepartmentName = a.Department?.Name, IsPublished = a.IsPublished,
-            PublishAtUtc = a.PublishAtUtc, ExpiresAtUtc = a.ExpiresAtUtc,
-            CreatedByName = a.CreatedByName, CreatedAtUtc = a.CreatedAtUtc, UpdatedAtUtc = a.UpdatedAtUtc
+            Id = a.Id,
+            Title = a.Title,
+            Body = a.Body,
+            Audience = a.Audience,
+            DepartmentName = a.Department?.Name,
+            IsPublished = a.IsPublished,
+            PublishAtUtc = a.PublishAtUtc,
+            ExpiresAtUtc = a.ExpiresAtUtc,
+            CreatedByName = a.CreatedByName,
+            CreatedAtUtc = a.CreatedAtUtc,
+            UpdatedAtUtc = a.UpdatedAtUtc
         };
     }
 
@@ -142,7 +160,8 @@ public class AnnouncementService : IAnnouncementService
         await _audit.RecordAsync(new AuditEntry
         {
             Action = published ? "Announcement.Published" : "Announcement.Archived",
-            TargetType = nameof(Announcement), TargetId = id.ToString()
+            TargetType = nameof(Announcement),
+            TargetId = id.ToString()
         }, ct);
     }
 
@@ -154,6 +173,54 @@ public class AnnouncementService : IAnnouncementService
         await _db.SaveChangesAsync(ct);
         await _audit.RecordAsync(new AuditEntry { Action = "Announcement.Deleted", TargetType = nameof(Announcement), TargetId = id.ToString() }, ct);
     }
+
+    public async Task<int> QueueNewAnnouncementEmailsAsync(int maxAnnouncements = 10, CancellationToken ct = default)
+    {
+        if (!_email.IsEnabled) return 0;
+
+        var now = _clock.UtcNow;
+        var due = await _db.Announcements
+            .Where(a => a.IsPublished
+                && a.EmailQueuedAtUtc == null
+                && (a.PublishAtUtc == null || a.PublishAtUtc <= now)
+                && (a.ExpiresAtUtc == null || a.ExpiresAtUtc >= now))
+            .OrderBy(a => a.Id)
+            .Take(Math.Max(1, maxAnnouncements))
+            .ToListAsync(ct);
+        if (due.Count == 0) return 0;
+
+        var queued = 0;
+        foreach (var announcement in due)
+        {
+            var audience = AudienceRoles(announcement.Audience);
+            var recipientsForAnnouncement = await _identity.GetActiveUsersInRolesAsync(audience, ct);
+
+            var encodedTitle = System.Net.WebUtility.HtmlEncode(announcement.Title);
+            var body = $"<p>A new announcement is available in Emplyo:</p>" +
+                       $"<p><strong>{encodedTitle}</strong></p>" +
+                       $"<p>Sign in to Emplyo to read the full announcement.</p>";
+
+            foreach (var recipient in recipientsForAnnouncement.Where(u => !string.IsNullOrWhiteSpace(u.Email)))
+            {
+                await _emailQueue.EnqueueAsync(recipient.Email!, $"New announcement: {announcement.Title}", body, ct);
+                queued++;
+            }
+
+            announcement.EmailQueuedAtUtc = now;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        if (queued > 0)
+            _logger.LogInformation("Queued announcement notification email(s) for {Count} recipient(s).", queued);
+        return queued;
+    }
+
+    private static IReadOnlyCollection<string> AudienceRoles(AnnouncementAudience audience) => audience switch
+    {
+        AnnouncementAudience.Administrators => new[] { AppRoles.Administrator },
+        AnnouncementAudience.HrManagers => new[] { AppRoles.HrManager, AppRoles.Administrator },
+        _ => new[] { AppRoles.Administrator, AppRoles.HrManager, AppRoles.Employee }
+    };
 
     private static void Validate(AnnouncementFormDto dto)
     {
@@ -167,9 +234,14 @@ public class AnnouncementService : IAnnouncementService
 
     private static AnnouncementListItemDto MapListItem(Announcement a) => new()
     {
-        Id = a.Id, Title = a.Title, Audience = a.Audience,
+        Id = a.Id,
+        Title = a.Title,
+        Audience = a.Audience,
         DepartmentName = a.Department != null ? a.Department.Name : null,
-        IsPublished = a.IsPublished, PublishAtUtc = a.PublishAtUtc, ExpiresAtUtc = a.ExpiresAtUtc,
-        CreatedByName = a.CreatedByName, CreatedAtUtc = a.CreatedAtUtc
+        IsPublished = a.IsPublished,
+        PublishAtUtc = a.PublishAtUtc,
+        ExpiresAtUtc = a.ExpiresAtUtc,
+        CreatedByName = a.CreatedByName,
+        CreatedAtUtc = a.CreatedAtUtc
     };
 }

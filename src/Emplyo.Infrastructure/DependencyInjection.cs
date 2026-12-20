@@ -25,6 +25,7 @@ public static class DependencyInjection
             }));
 
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        services.AddScoped<ITransactionRunner, EfTransactionRunner>();
 
         services.AddSingleton<IDateTimeProvider, SystemClock>();
         services.AddScoped<IAuditService, AuditService>();
@@ -35,13 +36,37 @@ public static class DependencyInjection
         var storageOptions = new FileStorageOptions();
         configuration.GetSection("Storage").Bind(storageOptions);
         services.AddSingleton(storageOptions);
-        services.AddScoped<IFileStorageService>(sp =>
-            new FileStorageService(storageOptions, sp.GetRequiredService<ILogger<FileStorageService>>()));
+        switch (storageOptions.Provider.Trim().ToLowerInvariant())
+        {
+            case "" or "local" or "filesystem" or "file":
+                services.AddScoped<IFileStorageService>(sp =>
+                    new FileStorageService(storageOptions, sp.GetRequiredService<ILogger<FileStorageService>>()));
+                break;
+            default:
+                throw new InvalidOperationException(
+                    $"Unsupported storage provider '{storageOptions.Provider}'. Supported providers: Local. " +
+                    "Register a custom IFileStorageService implementation for other storage backends.");
+        }
+
+        var malwareOptions = new MalwareScanningOptions();
+        configuration.GetSection("MalwareScanning").Bind(malwareOptions);
+        services.AddSingleton(malwareOptions);
+        services.AddScoped<IMalwareScanner, ClamAvMalwareScanner>();
 
         var emailOptions = new EmailOptions();
         configuration.GetSection("Email").Bind(emailOptions);
         services.AddSingleton(emailOptions);
-        services.AddScoped<IAppEmailSender, LoggingEmailSender>();
+        services.AddScoped<IAppEmailSender, MailKitEmailSender>();
+
+        var outboxOptions = new EmailOutboxOptions();
+        configuration.GetSection("EmailOutbox").Bind(outboxOptions);
+        services.AddSingleton(outboxOptions);
+        services.AddScoped<IEmailQueue, EmailOutboxService>();
+        services.AddHostedService<EmailOutboxProcessor>();
+
+        var retentionOptions = new Emplyo.Application.Auditing.DataRetentionOptions();
+        configuration.GetSection("DataRetention").Bind(retentionOptions);
+        services.AddSingleton(retentionOptions);
 
         return services;
     }

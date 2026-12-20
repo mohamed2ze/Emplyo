@@ -1,3 +1,4 @@
+using System.Data;
 using Emplyo.Application.Common.Interfaces;
 using Emplyo.Application.Common.Models;
 using Emplyo.Domain.Authorization;
@@ -16,15 +17,20 @@ public class LeaveService : ILeaveService
     private readonly ICurrentUserService _currentUser;
     private readonly INotificationService _notifications;
     private readonly IDateTimeProvider _clock;
+    private readonly IAppSettingsService _settings;
+    private readonly ITransactionRunner _transactions;
 
     public LeaveService(IApplicationDbContext db, IAuditService audit, ICurrentUserService currentUser,
-        INotificationService notifications, IDateTimeProvider clock)
+        INotificationService notifications, IDateTimeProvider clock, IAppSettingsService settings,
+        ITransactionRunner transactions)
     {
         _db = db;
         _audit = audit;
         _currentUser = currentUser;
         _notifications = notifications;
         _clock = clock;
+        _settings = settings;
+        _transactions = transactions;
     }
 
     public async Task<PagedResult<LeaveRequestListItemDto>> GetPagedAsync(LeaveFilter filter, CancellationToken ct = default)
@@ -103,7 +109,9 @@ public class LeaveService : ILeaveService
                 TotalDays = l.TotalDays,
                 Status = l.Status,
                 CreatedAtUtc = l.CreatedAtUtc,
-                IsHalfDay = l.IsHalfDay,
+                IsHalfDay = l.DayPortion == LeaveDayPortion.HalfDay,
+                DayPortion = l.DayPortion,
+                DaySession = l.DaySession,
                 Reason = l.Reason,
                 DecisionByName = l.DecisionByName,
                 DecisionAtUtc = l.DecisionAtUtc,
@@ -115,105 +123,106 @@ public class LeaveService : ILeaveService
 
     public async Task<int> SubmitAsync(int employeeId, LeaveRequestFormDto dto, CancellationToken ct = default)
     {
+        var today = await GetTodayAsync(ct);
         if (dto.EndDate < dto.StartDate)
             throw new BusinessRuleException("The end date cannot be before the start date.");
-        if (dto.StartDate < DateOnly.FromDateTime(_clock.UtcNow).AddDays(-1))
+        if (dto.StartDate < today.AddDays(-1))
             throw new BusinessRuleException("Leave cannot be requested for a date in the past.");
 
-        var leaveType = await _db.LeaveTypes.FirstOrDefaultAsync(t => t.Id == dto.LeaveTypeId, ct)
+        var leaveType = await _db.LeaveTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == dto.LeaveTypeId, ct)
             ?? throw new BusinessRuleException("Selected leave type does not exist.");
         if (!leaveType.IsActive)
             throw new BusinessRuleException("Selected leave type is not available.");
 
-        if (dto.IsHalfDay && dto.StartDate != dto.EndDate)
-            throw new BusinessRuleException("A half-day request must start and end on the same date.");
+        var portion = ResolvePortion(dto);
+        ValidatePortion(dto.StartDate, dto.EndDate, portion, dto.DaySession);
 
-        var holidayDates = await GetHolidayDatesAsync(dto.StartDate, dto.EndDate, ct);
-        var workingDays = WorkingDayCalculator.CountWorkingDays(dto.StartDate, dto.EndDate, holidayDates);
-
+        var workingDays = await CountWorkingDaysAsync(dto.StartDate, dto.EndDate, ct);
         if (workingDays <= 0m)
             throw new BusinessRuleException("The selected dates contain no working days.");
 
-        var totalDays = dto.IsHalfDay ? 0.5m : workingDays;
+        var allocations = await CalculateAllocationsAsync(dto.StartDate, dto.EndDate, portion, ct);
+        var totalDays = allocations.Values.Sum();
 
-        var overlapping = await _db.LeaveRequests.AsNoTracking()
-            .AnyAsync(l => l.EmployeeId == employeeId
-                && l.Status != LeaveRequestStatus.Rejected
-                && l.Status != LeaveRequestStatus.Cancelled
-                && l.StartDate <= dto.EndDate && dto.StartDate <= l.EndDate, ct);
-        if (overlapping)
-            throw new ConflictException("You already have a leave request that overlaps these dates.");
-
-        var year = dto.StartDate.Year;
-        var balance = await _db.LeaveBalances
-            .FirstOrDefaultAsync(b => b.EmployeeId == employeeId && b.LeaveTypeId == leaveType.Id && b.Year == year, ct);
-
-        if (leaveType.IsPaid && balance is not null && balance.Remaining < totalDays)
+        var requestId = await _transactions.ExecuteAsync(async token =>
         {
-            throw new BusinessRuleException(
-                $"Insufficient {leaveType.Name} balance. Available: {balance.Remaining} day(s), requested: {totalDays}.");
-        }
+            var overlapping = await _db.LeaveRequests.AsNoTracking()
+                .AnyAsync(l => l.EmployeeId == employeeId
+                    && l.Status != LeaveRequestStatus.Rejected
+                    && l.Status != LeaveRequestStatus.Cancelled
+                    && l.StartDate <= dto.EndDate && dto.StartDate <= l.EndDate, token);
+            if (overlapping)
+                throw new ConflictException("You already have a leave request that overlaps these dates.");
 
-        var now = _clock.UtcNow;
-        var request = new LeaveRequest
-        {
-            EmployeeId = employeeId,
-            LeaveTypeId = leaveType.Id,
-            StartDate = dto.StartDate,
-            EndDate = dto.EndDate,
-            IsHalfDay = dto.IsHalfDay,
-            TotalDays = totalDays,
-            Reason = dto.Reason,
-            Status = LeaveRequestStatus.Pending,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
+            await EnsureSufficientBalanceAsync(employeeId, leaveType, allocations, token);
 
-        _db.LeaveRequests.Add(request);
-        await _db.SaveChangesAsync(ct);
+            var now = _clock.UtcNow;
+            var request = new LeaveRequest
+            {
+                EmployeeId = employeeId,
+                LeaveTypeId = leaveType.Id,
+                StartDate = dto.StartDate,
+                EndDate = dto.EndDate,
+                DayPortion = portion,
+                DaySession = portion == LeaveDayPortion.FullDay ? LeaveDaySession.None : dto.DaySession,
+                TotalDays = totalDays,
+                Reason = dto.Reason,
+                Status = LeaveRequestStatus.Pending,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            };
+
+            _db.LeaveRequests.Add(request);
+            await _db.SaveChangesAsync(token);
+            return request.Id;
+        }, IsolationLevel.Serializable, ct);
 
         await _audit.RecordAsync(new AuditEntry
         {
             Action = "Leave.Submitted",
             TargetType = nameof(LeaveRequest),
-            TargetId = request.Id.ToString(),
+            TargetId = requestId.ToString(),
             Metadata = $"EmployeeId={employeeId};Days={totalDays}"
         }, ct);
 
-        await _notifications.NotifyRoleAsync(AppRoles.HrManager, "New leave request",
-            $"{request.TotalDays} day(s) {leaveType.Name} request awaiting review.",
-            $"/Leave/Details/{request.Id}", NotificationType.LeaveSubmitted, ct);
-        await _notifications.NotifyRoleAsync(AppRoles.Administrator, "New leave request",
-            $"A {leaveType.Name} request was submitted.",
-            $"/Leave/Details/{request.Id}", NotificationType.LeaveSubmitted, ct);
+        await _notifications.NotifyRolesAsync(new[] { AppRoles.HrManager, AppRoles.Administrator },
+            "New leave request",
+            $"{totalDays} day(s) {leaveType.Name} request awaiting review.",
+            $"/Leave/Details/{requestId}", NotificationType.LeaveSubmitted, ct);
 
-        return request.Id;
+        return requestId;
     }
 
     public async Task ApproveAsync(int id, LeaveDecisionDto decision, CancellationToken ct = default)
     {
-        var request = await _db.LeaveRequests
-            .Include(l => l.Employee)
-            .Include(l => l.LeaveType)
-            .FirstOrDefaultAsync(l => l.Id == id, ct)
-            ?? throw new NotFoundException("Leave request not found.");
+        var approved = await _transactions.ExecuteAsync(async token =>
+        {
+            var request = await _db.LeaveRequests
+                .Include(l => l.Employee)
+                .Include(l => l.LeaveType)
+                .FirstOrDefaultAsync(l => l.Id == id, token)
+                ?? throw new NotFoundException("Leave request not found.");
 
-        if (request.Status != LeaveRequestStatus.Pending)
-            throw new BusinessRuleException($"Only pending requests can be approved. Current status: {request.Status}.");
+            if (request.Status != LeaveRequestStatus.Pending)
+                throw new BusinessRuleException($"Only pending requests can be approved. Current status: {request.Status}.");
 
-        if (IsSelf(request.Employee.UserId))
-            throw new ForbiddenException("You cannot approve your own leave request.");
+            if (IsSelf(request.Employee.UserId))
+                throw new ForbiddenException("You cannot approve your own leave request.");
 
-        await ApplyBalanceChangeAsync(request, deduct: true, ct);
+            var allocations = await CalculateAllocationsAsync(request.StartDate, request.EndDate, request.DayPortion, token);
+            await ApplyBalanceChangeAsync(request, allocations, deduct: true, token);
 
-        request.Status = LeaveRequestStatus.Approved;
-        request.DecisionByUserId = _currentUser.UserId;
-        request.DecisionByName = _currentUser.DisplayName;
-        request.DecisionAtUtc = _clock.UtcNow;
-        request.DecisionComments = decision.Comments;
-        request.UpdatedAtUtc = _clock.UtcNow;
+            var now = _clock.UtcNow;
+            request.Status = LeaveRequestStatus.Approved;
+            request.DecisionByUserId = _currentUser.UserId;
+            request.DecisionByName = _currentUser.DisplayName;
+            request.DecisionAtUtc = now;
+            request.DecisionComments = decision.Comments;
+            request.UpdatedAtUtc = now;
 
-        await _db.SaveChangesAsync(ct);
+            await _db.SaveChangesAsync(token);
+            return new ApprovedLeave(request.Id, request.Employee.UserId, request.LeaveType.Name);
+        }, IsolationLevel.Serializable, ct);
 
         await _audit.RecordAsync(new AuditEntry
         {
@@ -222,39 +231,44 @@ public class LeaveService : ILeaveService
             TargetId = id.ToString()
         }, ct);
 
-        if (!string.IsNullOrEmpty(request.Employee.UserId))
+        if (!string.IsNullOrEmpty(approved.EmployeeUserId))
         {
-            await _notifications.NotifyUserAsync(request.Employee.UserId, "Leave approved",
-                $"Your {request.LeaveType.Name} request was approved.",
+            await _notifications.NotifyUserAsync(approved.EmployeeUserId, "Leave approved",
+                $"Your {approved.LeaveTypeName} request was approved.",
                 $"/Leave/Details/{id}", NotificationType.LeaveApproved, ct);
         }
     }
 
     public async Task RejectAsync(int id, LeaveDecisionDto decision, CancellationToken ct = default)
     {
-        var request = await _db.LeaveRequests
-            .Include(l => l.Employee)
-            .Include(l => l.LeaveType)
-            .FirstOrDefaultAsync(l => l.Id == id, ct)
-            ?? throw new NotFoundException("Leave request not found.");
+        var rejected = await _transactions.ExecuteAsync(async token =>
+        {
+            var request = await _db.LeaveRequests
+                .Include(l => l.Employee)
+                .Include(l => l.LeaveType)
+                .FirstOrDefaultAsync(l => l.Id == id, token)
+                ?? throw new NotFoundException("Leave request not found.");
 
-        if (request.Status != LeaveRequestStatus.Pending)
-            throw new BusinessRuleException($"Only pending requests can be rejected. Current status: {request.Status}.");
+            if (request.Status != LeaveRequestStatus.Pending)
+                throw new BusinessRuleException($"Only pending requests can be rejected. Current status: {request.Status}.");
 
-        if (IsSelf(request.Employee.UserId))
-            throw new ForbiddenException("You cannot reject your own leave request.");
+            if (IsSelf(request.Employee.UserId))
+                throw new ForbiddenException("You cannot reject your own leave request.");
 
-        if (string.IsNullOrWhiteSpace(decision.Comments))
-            throw new BusinessRuleException("A rejection reason is required.");
+            if (string.IsNullOrWhiteSpace(decision.Comments))
+                throw new BusinessRuleException("A rejection reason is required.");
 
-        request.Status = LeaveRequestStatus.Rejected;
-        request.DecisionByUserId = _currentUser.UserId;
-        request.DecisionByName = _currentUser.DisplayName;
-        request.DecisionAtUtc = _clock.UtcNow;
-        request.DecisionComments = decision.Comments;
-        request.UpdatedAtUtc = _clock.UtcNow;
+            var now = _clock.UtcNow;
+            request.Status = LeaveRequestStatus.Rejected;
+            request.DecisionByUserId = _currentUser.UserId;
+            request.DecisionByName = _currentUser.DisplayName;
+            request.DecisionAtUtc = now;
+            request.DecisionComments = decision.Comments;
+            request.UpdatedAtUtc = now;
 
-        await _db.SaveChangesAsync(ct);
+            await _db.SaveChangesAsync(token);
+            return new ApprovedLeave(request.Id, request.Employee.UserId, request.LeaveType.Name);
+        }, IsolationLevel.Serializable, ct);
 
         await _audit.RecordAsync(new AuditEntry
         {
@@ -263,38 +277,45 @@ public class LeaveService : ILeaveService
             TargetId = id.ToString()
         }, ct);
 
-        if (!string.IsNullOrEmpty(request.Employee.UserId))
+        if (!string.IsNullOrEmpty(rejected.EmployeeUserId))
         {
-            await _notifications.NotifyUserAsync(request.Employee.UserId, "Leave rejected",
-                $"Your {request.LeaveType.Name} request was rejected.",
+            await _notifications.NotifyUserAsync(rejected.EmployeeUserId, "Leave rejected",
+                $"Your {rejected.LeaveTypeName} request was rejected.",
                 $"/Leave/Details/{id}", NotificationType.LeaveRejected, ct);
         }
     }
 
     public async Task CancelAsync(int id, int? actingEmployeeId, bool isPrivileged, CancellationToken ct = default)
     {
-        var request = await _db.LeaveRequests
-            .Include(l => l.Employee)
-            .Include(l => l.LeaveType)
-            .FirstOrDefaultAsync(l => l.Id == id, ct)
-            ?? throw new NotFoundException("Leave request not found.");
-
-        if (!isPrivileged && actingEmployeeId != request.EmployeeId)
-            throw new ForbiddenException("You may only cancel your own leave requests.");
-
-        if (request.Status is LeaveRequestStatus.Rejected or LeaveRequestStatus.Cancelled)
-            throw new BusinessRuleException($"This request cannot be cancelled. Current status: {request.Status}.");
-
-        if (request.Status == LeaveRequestStatus.Approved)
+        var today = await GetTodayAsync(ct);
+        await _transactions.ExecuteAsync(async token =>
         {
-            if (request.StartDate <= DateOnly.FromDateTime(_clock.UtcNow))
-                throw new BusinessRuleException("An approved request that has already started cannot be cancelled online.");
-            await ApplyBalanceChangeAsync(request, deduct: false, ct);
-        }
+            var request = await _db.LeaveRequests
+                .Include(l => l.Employee)
+                .Include(l => l.LeaveType)
+                .FirstOrDefaultAsync(l => l.Id == id, token)
+                ?? throw new NotFoundException("Leave request not found.");
 
-        request.Status = LeaveRequestStatus.Cancelled;
-        request.UpdatedAtUtc = _clock.UtcNow;
-        await _db.SaveChangesAsync(ct);
+            if (!isPrivileged && actingEmployeeId != request.EmployeeId)
+                throw new ForbiddenException("You may only cancel your own leave requests.");
+
+            if (request.Status is LeaveRequestStatus.Rejected or LeaveRequestStatus.Cancelled)
+                throw new BusinessRuleException($"This request cannot be cancelled. Current status: {request.Status}.");
+
+            if (request.Status == LeaveRequestStatus.Approved)
+            {
+                if (request.StartDate <= today)
+                    throw new BusinessRuleException("An approved request that has already started cannot be cancelled online.");
+
+                var allocations = await CalculateAllocationsAsync(request.StartDate, request.EndDate, request.DayPortion, token);
+                await ApplyBalanceChangeAsync(request, allocations, deduct: false, token);
+            }
+
+            request.Status = LeaveRequestStatus.Cancelled;
+            request.UpdatedAtUtc = _clock.UtcNow;
+            await _db.SaveChangesAsync(token);
+            return true;
+        }, IsolationLevel.Serializable, ct);
 
         await _audit.RecordAsync(new AuditEntry
         {
@@ -306,18 +327,18 @@ public class LeaveService : ILeaveService
 
     public async Task<IReadOnlyList<LeaveBalanceDto>> GetBalancesAsync(int employeeId, int? year = null, CancellationToken ct = default)
     {
-        var y = year ?? _clock.UtcNow.Year;
+        var y = year ?? (await GetTodayAsync(ct)).Year;
         return await _db.LeaveBalances.AsNoTracking()
             .Include(b => b.LeaveType)
-            .Where(b => b.EmployeeId == employeeId && b.Year == y)
+            .Where(b => b.EmployeeId == employeeId && b.Year == y && b.LeaveType.IsPaid)
             .OrderBy(b => b.LeaveType.Name)
             .Select(b => new LeaveBalanceDto
             {
                 LeaveTypeId = b.LeaveTypeId,
                 LeaveTypeName = b.LeaveType.Name,
-                Entitlement = b.Entitlement,
+                Entitlement = b.Entitlement + b.CarriedOverDays,
                 Used = b.Used,
-                Remaining = b.Entitlement - b.Used,
+                Remaining = b.Entitlement + b.CarriedOverDays - b.Used,
                 Year = b.Year
             })
             .ToListAsync(ct);
@@ -332,50 +353,139 @@ public class LeaveService : ILeaveService
 
     public async Task<LeavePreviewDto> PreviewAsync(int employeeId, LeaveRequestFormDto dto, CancellationToken ct = default)
     {
+        var today = await GetTodayAsync(ct);
         if (dto.EndDate < dto.StartDate)
             return new LeavePreviewDto { Ok = false, Error = "The end date cannot be before the start date." };
-        if (dto.StartDate < DateOnly.FromDateTime(_clock.UtcNow).AddDays(-1))
+        if (dto.StartDate < today.AddDays(-1))
             return new LeavePreviewDto { Ok = false, Error = "Leave cannot be requested for a date in the past." };
 
         var leaveType = await _db.LeaveTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == dto.LeaveTypeId, ct);
         if (leaveType is null || !leaveType.IsActive)
             return new LeavePreviewDto { Ok = false, Error = "Selected leave type is not available." };
 
-        if (dto.IsHalfDay && dto.StartDate != dto.EndDate)
-            return new LeavePreviewDto { Ok = false, Error = "A half-day request must start and end on the same date." };
+        var portion = ResolvePortion(dto);
+        try
+        {
+            ValidatePortion(dto.StartDate, dto.EndDate, portion, dto.DaySession);
+        }
+        catch (BusinessRuleException ex)
+        {
+            return new LeavePreviewDto { Ok = false, Error = ex.Message };
+        }
 
-        var holidayDates = await GetHolidayDatesAsync(dto.StartDate, dto.EndDate, ct);
-        var workingDays = WorkingDayCalculator.CountWorkingDays(dto.StartDate, dto.EndDate, holidayDates);
+        var workingDays = await CountWorkingDaysAsync(dto.StartDate, dto.EndDate, ct);
         if (workingDays <= 0m)
             return new LeavePreviewDto { Ok = false, Error = "The selected dates contain no working days." };
 
-        var totalDays = dto.IsHalfDay ? 0.5m : workingDays;
-        var year = dto.StartDate.Year;
-        var balance = await _db.LeaveBalances.AsNoTracking()
-            .FirstOrDefaultAsync(b => b.EmployeeId == employeeId && b.LeaveTypeId == leaveType.Id && b.Year == year, ct);
+        var allocations = await CalculateAllocationsAsync(dto.StartDate, dto.EndDate, portion, ct);
+        var totalDays = allocations.Values.Sum();
 
-        var preview = new LeavePreviewDto
+        decimal? remaining = null;
+        string? warning = null;
+
+        if (leaveType.IsPaid)
+        {
+            foreach (var (year, days) in allocations.OrderBy(a => a.Key))
+            {
+                var balance = await _db.LeaveBalances.AsNoTracking()
+                    .FirstOrDefaultAsync(b => b.EmployeeId == employeeId && b.LeaveTypeId == leaveType.Id && b.Year == year, ct);
+                var available = balance?.Remaining ?? leaveType.DefaultAnnualEntitlement;
+
+                if (allocations.Count == 1)
+                    remaining = available;
+
+                if (available < days)
+                {
+                    warning = allocations.Count == 1
+                        ? $"Only {available:0.#} day(s) of {leaveType.Name} remain; this request needs {days:0.#}."
+                        : $"Only {available:0.#} day(s) of {leaveType.Name} remain for {year}; this request needs {days:0.#}.";
+                    break;
+                }
+            }
+        }
+
+        return new LeavePreviewDto
         {
             Ok = true,
             LeaveTypeName = leaveType.Name,
             IsPaid = leaveType.IsPaid,
-            IsHalfDay = dto.IsHalfDay,
+            IsHalfDay = portion == LeaveDayPortion.HalfDay,
+            DayPortion = portion,
+            DaySession = dto.DaySession,
             WorkingDays = workingDays,
             TotalDays = totalDays,
-            Remaining = balance?.Remaining
+            Remaining = remaining,
+            BalanceWarning = warning
         };
+    }
 
-        if (leaveType.IsPaid && balance is not null && balance.Remaining < totalDays)
+    private async Task<DateOnly> GetTodayAsync(CancellationToken ct)
+    {
+        var tz = await _settings.GetOrganizationTimeZoneAsync(ct);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(_clock.UtcNow, tz);
+        return DateOnly.FromDateTime(local);
+    }
+
+    private static LeaveDayPortion ResolvePortion(LeaveRequestFormDto dto) => dto.EffectivePortion;
+
+    private static void ValidatePortion(DateOnly start, DateOnly end, LeaveDayPortion portion, LeaveDaySession session)
+    {
+        if (!Enum.IsDefined(portion))
+            throw new BusinessRuleException("Selected working-day portion is not valid.");
+        if (session != LeaveDaySession.None && !Enum.IsDefined(session))
+            throw new BusinessRuleException("Selected leave session is not valid.");
+        if (portion != LeaveDayPortion.FullDay && start != end)
+            throw new BusinessRuleException("A partial-day request must start and end on the same date.");
+        if (portion == LeaveDayPortion.FullDay && session != LeaveDaySession.None)
+            throw new BusinessRuleException("A session can only be selected for a partial-day request.");
+    }
+
+    private async Task<decimal> CountWorkingDaysAsync(DateOnly start, DateOnly end, CancellationToken ct)
+    {
+        var holidayDates = await GetHolidayDatesAsync(start, end, ct);
+        return WorkingDayCalculator.CountWorkingDays(start, end, holidayDates);
+    }
+
+    private async Task<Dictionary<int, decimal>> CalculateAllocationsAsync(
+        DateOnly start, DateOnly end, LeaveDayPortion portion, CancellationToken ct)
+    {
+        var holidays = await GetHolidayDatesAsync(start, end, ct);
+        var factor = (decimal)(int)portion / 100m;
+        var allocations = new Dictionary<int, decimal>();
+
+        for (var year = start.Year; year <= end.Year; year++)
         {
-            preview.BalanceWarning =
-                $"Only {balance.Remaining:0.#} day(s) of {leaveType.Name} remain; this request needs {totalDays:0.#}.";
-        }
-        else if (leaveType.IsPaid && balance is null)
-        {
-            preview.BalanceWarning = $"No {leaveType.Name} balance is configured for {year}.";
+            var yearStart = new DateOnly(year, 1, 1);
+            if (yearStart < start) yearStart = start;
+            var yearEnd = new DateOnly(year, 12, 31);
+            if (yearEnd > end) yearEnd = end;
+            if (yearStart > yearEnd) continue;
+
+            var days = WorkingDayCalculator.CountWorkingDays(yearStart, yearEnd, holidays);
+            if (days > 0) allocations[year] = days * factor;
         }
 
-        return preview;
+        return allocations;
+    }
+
+    private async Task EnsureSufficientBalanceAsync(int employeeId, LeaveType leaveType,
+        IReadOnlyDictionary<int, decimal> allocations, CancellationToken ct)
+    {
+        if (!leaveType.IsPaid) return;
+
+        foreach (var (year, days) in allocations.OrderBy(a => a.Key))
+        {
+            var balance = await _db.LeaveBalances.AsNoTracking()
+                .FirstOrDefaultAsync(b => b.EmployeeId == employeeId && b.LeaveTypeId == leaveType.Id && b.Year == year, ct);
+            var available = balance?.Remaining ?? leaveType.DefaultAnnualEntitlement;
+            if (available < days)
+            {
+                var message = allocations.Count == 1
+                    ? $"Insufficient {leaveType.Name} balance. Available: {available} day(s), requested: {days}."
+                    : $"Insufficient {leaveType.Name} balance for {year}. Available: {available} day(s), requested: {days}.";
+                throw new BusinessRuleException(message);
+            }
+        }
     }
 
     private async Task<IReadOnlyList<DateOnly>> GetHolidayDatesAsync(DateOnly start, DateOnly end, CancellationToken ct)
@@ -405,40 +515,49 @@ public class LeaveService : ILeaveService
         return dates.ToList();
     }
 
-    private async Task ApplyBalanceChangeAsync(LeaveRequest request, bool deduct, CancellationToken ct)
+    private async Task ApplyBalanceChangeAsync(LeaveRequest request,
+        IReadOnlyDictionary<int, decimal> allocations, bool deduct, CancellationToken ct)
     {
-        var year = request.StartDate.Year;
-        var balance = await _db.LeaveBalances
-            .FirstOrDefaultAsync(b => b.EmployeeId == request.EmployeeId
-                && b.LeaveTypeId == request.LeaveTypeId && b.Year == year, ct);
-
-        if (balance is null)
-        {
-            balance = new LeaveBalance
-            {
-                EmployeeId = request.EmployeeId,
-                LeaveTypeId = request.LeaveTypeId,
-                Year = year,
-                Entitlement = request.LeaveType.DefaultAnnualEntitlement,
-                Used = 0m
-            };
-            _db.LeaveBalances.Add(balance);
-        }
-
         if (!request.LeaveType.IsPaid) return;
 
-        if (deduct)
+        foreach (var (year, days) in allocations.OrderBy(a => a.Key))
         {
-            if (balance.Entitlement > 0 && balance.Remaining < request.TotalDays)
-                throw new BusinessRuleException(
-                    $"Insufficient balance to approve. Available: {balance.Remaining} day(s).");
-            balance.Used += request.TotalDays;
-        }
-        else
-        {
-            balance.Used = Math.Max(0m, balance.Used - request.TotalDays);
-        }
+            var balance = await _db.LeaveBalances
+                .FirstOrDefaultAsync(b => b.EmployeeId == request.EmployeeId
+                    && b.LeaveTypeId == request.LeaveTypeId && b.Year == year, ct);
 
-        balance.UpdatedAtUtc = _clock.UtcNow;
+            if (balance is null)
+            {
+                if (!deduct) continue;
+
+                balance = new LeaveBalance
+                {
+                    EmployeeId = request.EmployeeId,
+                    LeaveTypeId = request.LeaveTypeId,
+                    Year = year,
+                    Entitlement = request.LeaveType.DefaultAnnualEntitlement,
+                    Used = 0m,
+                    CreatedAtUtc = _clock.UtcNow,
+                    UpdatedAtUtc = _clock.UtcNow
+                };
+                _db.LeaveBalances.Add(balance);
+            }
+
+            if (deduct)
+            {
+                if (balance.Remaining < days)
+                    throw new BusinessRuleException(
+                        $"Insufficient balance to approve. Available: {balance.Remaining} day(s), requested: {days}.");
+                balance.Used += days;
+            }
+            else
+            {
+                balance.Used = Math.Max(0m, balance.Used - days);
+            }
+
+            balance.UpdatedAtUtc = _clock.UtcNow;
+        }
     }
+
+    private sealed record ApprovedLeave(int Id, string? EmployeeUserId, string LeaveTypeName);
 }

@@ -1,4 +1,5 @@
 using Emplyo.Application.Common.Interfaces;
+using Emplyo.Application.Common.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Emplyo.Infrastructure.Identity;
@@ -52,37 +53,86 @@ public class IdentityService : IIdentityService
 
     public async Task<AppUserInfo?> FindByIdAsync(string userId, CancellationToken ct = default)
     {
-        var user = await _userManager.FindByIdAsync(userId);
-        return user is null ? null : await MapAsync(user);
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null) return null;
+        var mapped = await MapUsersAsync(new[] { user }, ct);
+        return mapped.SingleOrDefault();
     }
 
     public async Task<IReadOnlyList<AppUserInfo>> SearchUsersAsync(string? query, CancellationToken ct = default)
     {
-        var usersQuery = _userManager.Users.AsNoTracking();
+        var usersQuery = _db.Users.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(query))
         {
             var term = query.Trim();
-            usersQuery = usersQuery.Where(u => u.Email!.Contains(term) || u.DisplayName.Contains(term));
+            usersQuery = usersQuery.Where(u =>
+                (u.Email != null && u.Email.Contains(term))
+                || u.DisplayName.Contains(term));
         }
 
         var users = await usersQuery.OrderBy(u => u.DisplayName).ToListAsync(ct);
-        var userInfos = new List<AppUserInfo>(users.Count);
-        foreach (var user in users)
+        return await MapUsersAsync(users, ct);
+    }
+
+    public async Task<PagedResult<AppUserInfo>> GetPagedAsync(string? search, string? role, int page, int pageSize, CancellationToken ct = default)
+    {
+        (page, pageSize) = Paging.Normalize(page, pageSize);
+
+        var query = _db.Users.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
         {
-            userInfos.Add(await MapAsync(user));
+            var term = search.Trim();
+            query = query.Where(u =>
+                (u.Email != null && u.Email.Contains(term))
+                || u.DisplayName.Contains(term));
         }
-        return userInfos;
+
+        if (!string.IsNullOrWhiteSpace(role))
+        {
+            var roleName = role.Trim();
+            query = query.Where(u =>
+                (from ur in _db.UserRoles
+                 join r in _db.Roles on ur.RoleId equals r.Id
+                 where ur.UserId == u.Id && r.Name == roleName
+                 select ur).Any());
+        }
+
+        var total = await query.CountAsync(ct);
+        var users = await query.OrderBy(u => u.DisplayName).ThenBy(u => u.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync(ct);
+        var items = await MapUsersAsync(users, ct);
+
+        return PagedResult<AppUserInfo>.Create(items, page, pageSize, total);
     }
 
     public async Task<IReadOnlyList<AppUserInfo>> GetUsersInRoleAsync(string role, CancellationToken ct = default)
     {
-        var users = await _userManager.GetUsersInRoleAsync(role);
-        var userInfos = new List<AppUserInfo>(users.Count);
-        foreach (var user in users.Where(u => u.IsActive))
-        {
-            userInfos.Add(await MapAsync(user));
-        }
-        return userInfos;
+        var users = await (
+            from u in _db.Users.AsNoTracking()
+            join ur in _db.UserRoles on u.Id equals ur.UserId
+            join r in _db.Roles on ur.RoleId equals r.Id
+            where r.Name == role
+            orderby u.DisplayName
+            select u).ToListAsync(ct);
+
+        return await MapUsersAsync(users.Where(u => u.IsActive).ToList(), ct);
+    }
+
+    public async Task<IReadOnlyList<AppUserInfo>> GetActiveUsersInRolesAsync(IEnumerable<string> roles, CancellationToken ct = default)
+    {
+        var roleNames = roles.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.Ordinal).ToList();
+        if (roleNames.Count == 0) return Array.Empty<AppUserInfo>();
+
+        var users = await (
+            from u in _db.Users.AsNoTracking()
+            join ur in _db.UserRoles on u.Id equals ur.UserId
+            join r in _db.Roles on ur.RoleId equals r.Id
+            where roleNames.Contains(r.Name!) && u.IsActive
+            orderby u.DisplayName
+            select u).Distinct().ToListAsync(ct);
+
+        return await MapUsersAsync(users, ct);
     }
 
     public async Task SetRolesAsync(string userId, IReadOnlyCollection<string> roles, CancellationToken ct = default)
@@ -137,6 +187,14 @@ public class IdentityService : IIdentityService
             await _userManager.UpdateSecurityStampAsync(user);
     }
 
+    public async Task<int> CountRecoveryCodesAsync(string userId, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user is null) return 0;
+        // UserManager exposes a non-destructive count of unconsumed recovery codes.
+        return await _userManager.CountRecoveryCodesAsync(user);
+    }
+
     public async Task RecordLoginAsync(string userId, CancellationToken ct = default)
     {
         var user = await _userManager.FindByIdAsync(userId);
@@ -145,24 +203,48 @@ public class IdentityService : IIdentityService
         await _userManager.UpdateAsync(user);
     }
 
-    private async Task<AppUserInfo> MapAsync(ApplicationUser user)
+    /// <summary>
+    /// Maps background-loaded users with two batched queries (roles and linked
+    /// employee ids) rather than per-user round trips.
+    /// </summary>
+    private async Task<IReadOnlyList<AppUserInfo>> MapUsersAsync(IReadOnlyList<ApplicationUser> users, CancellationToken ct)
     {
-        var roles = await _userManager.GetRolesAsync(user);
-        var employeeId = await _db.Employees.AsNoTracking()
-            .Where(e => e.UserId == user.Id)
-            .Select(e => (int?)e.Id)
-            .FirstOrDefaultAsync();
+        if (users.Count == 0) return Array.Empty<AppUserInfo>();
 
-        return new AppUserInfo
+        var ids = users.Select(u => u.Id).ToList();
+
+        var roleRows = await (
+            from ur in _db.UserRoles.AsNoTracking()
+            join r in _db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+            where ids.Contains(ur.UserId)
+            select new { ur.UserId, RoleName = r.Name }).ToListAsync(ct);
+
+        var rolesByUser = roleRows
+            .GroupBy(x => x.UserId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<string>)g.Select(x => x.RoleName ?? string.Empty)
+                    .OrderBy(n => n, StringComparer.Ordinal).ToList());
+
+        var employeeRows = await _db.Employees.AsNoTracking()
+            .Where(e => e.UserId != null && ids.Contains(e.UserId))
+            .Select(e => new { e.UserId, e.Id })
+            .ToListAsync(ct);
+        var employeeByUser = employeeRows
+            .GroupBy(e => e.UserId!)
+            .ToDictionary(g => g.Key, g => g.First().Id);
+
+        var now = DateTimeOffset.UtcNow;
+        return users.Select(user => new AppUserInfo
         {
             Id = user.Id,
             Email = user.Email,
             UserName = user.UserName,
             DisplayName = user.DisplayName,
-            IsActive = user.IsActive && (user.LockoutEnd is null || user.LockoutEnd <= DateTimeOffset.UtcNow),
-            EmployeeId = employeeId,
+            IsActive = user.IsActive && (user.LockoutEnd is null || user.LockoutEnd <= now),
+            EmployeeId = employeeByUser.TryGetValue(user.Id, out var employeeId) ? employeeId : null,
             LastLoginUtc = user.LastLoginUtc,
-            Roles = roles.ToList()
-        };
+            Roles = rolesByUser.TryGetValue(user.Id, out var roles) ? roles : Array.Empty<string>()
+        }).ToList();
     }
 }

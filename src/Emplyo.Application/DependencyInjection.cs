@@ -12,6 +12,7 @@ using Emplyo.Application.Organization;
 using Emplyo.Application.Reporting;
 using Emplyo.Application.Users;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Emplyo.Application;
 
@@ -33,6 +34,10 @@ public static class DependencyInjection
         services.AddScoped<IReportService, ReportService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
+        services.AddScoped<ILeaveAdministrationService, LeaveAdministrationService>();
+        services.AddScoped<IEmployeeImportService, EmployeeImportService>();
+        services.AddScoped<IDataRetentionService, DataRetentionService>();
+        services.AddScoped<IDataExportService, DataExportService>();
         services.AddScoped<NotificationService>();
         services.AddScoped<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
         services.AddScoped<INotificationQueryService>(sp => sp.GetRequiredService<NotificationService>());

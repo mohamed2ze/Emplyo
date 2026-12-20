@@ -60,4 +60,12 @@ public interface IAnnouncementService
     Task UpdateAsync(int id, AnnouncementFormDto dto, CancellationToken ct = default);
     Task SetPublishedAsync(int id, bool published, CancellationToken ct = default);
     Task DeleteAsync(int id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Queues a notification email for every active user who can see announcements
+    /// that became newly visible (published and inside their publish/expire window)
+    /// since the last pass. Idempotent per announcement via <c>EmailQueuedAtUtc</c>.
+    /// Intended for a hosted background processor; never called from requests.
+    /// </summary>
+    Task<int> QueueNewAnnouncementEmailsAsync(int maxAnnouncements = 10, CancellationToken ct = default);
 }

@@ -18,10 +18,12 @@ public class DashboardServiceTests
         var audit = new FakeAudit();
         var user = new FakeCurrentUser();
         var settingsService = settings ?? new FakeSettings();
-        var leave = new LeaveService(db, audit, user, new FakeNotifications(), clock);
+        var leave = new LeaveService(db, audit, user, new FakeNotifications(), clock, settingsService, new FakeTransactions());
         var holidays = new HolidayService(db, audit, clock);
         var attendance = new AttendanceService(db, audit, user, settingsService, clock);
-        var announcements = new AnnouncementService(db, audit, clock);
+        var announcements = new AnnouncementService(db, audit, clock,
+            new FakeIdentityService(), new FakeEmailQueue(), new FakeEmailSender(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AnnouncementService>.Instance);
         var reports = new ReportService(db);
         return new DashboardService(db, reports, holidays, leave, attendance, announcements, settingsService, clock);
     }

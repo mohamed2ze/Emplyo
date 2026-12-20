@@ -1,6 +1,8 @@
 using System.Net;
 using System.Threading.RateLimiting;
 using Emplyo.Application;
+using Emplyo.Application.Announcements;
+using Emplyo.Application.Auditing;
 using Emplyo.Application.Common.Interfaces;
 using Emplyo.Infrastructure;
 using Emplyo.Infrastructure.Identity;
@@ -8,17 +10,43 @@ using Emplyo.Infrastructure.Persistence;
 using Emplyo.Web.Authorization;
 using Emplyo.Web.Filters;
 using Emplyo.Web.HealthChecks;
+using Emplyo.Web.Hubs;
 using Emplyo.Web.Security;
 using Emplyo.Web.Services;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Serilog bootstrap: console + optional rolling file, replaced by the host logger
+// below so startup logs are captured too.
+Log.Logger = new LoggerConfiguration()
+    .ReadFrom.Configuration(builder.Configuration.GetSection("Serilog"))
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .CreateBootstrapLogger();
+
+builder.Host.UseSerilog((context, services, configuration) => configuration
+    .ReadFrom.Configuration(context.Configuration.GetSection("Serilog"))
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .WriteTo.File(
+        Path.Combine(context.HostingEnvironment.ContentRootPath, "App_Data", "logs", "emplyo-.log"),
+        rollingInterval: RollingInterval.Day,
+        retainedFileCountLimit: 14,
+        shared: true)
+    .ReadFrom.Services(services));
 
 // Resolve document storage against the content root so it is independent of the
 // process working directory and always outside the public web root.
@@ -31,6 +59,8 @@ builder.Configuration["Storage:DocumentsRoot"] = string.IsNullOrWhiteSpace(confi
 
 builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddApplicationServices();
+builder.Services.AddSignalR();
+builder.Services.AddScoped<IRealtimeNotifier, SignalRRealtimeNotifier>();
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -108,6 +138,9 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         options.Lockout.AllowedForNewUsers = true;
         options.SignIn.RequireConfirmedAccount = false;
+        // Two-factor authentication (TOTP authenticator apps) is available to every
+        // user; privileged roles are required to use it via the policy below.
+        options.Tokens.AuthenticatorTokenProvider = TokenOptions.DefaultAuthenticatorProvider;
     })
     .AddEntityFrameworkStores<AppDbContext>()
     .AddClaimsPrincipalFactory<ApplicationUserClaimsPrincipalFactory>()
@@ -134,6 +167,13 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(Policies.HrManager, p => p.RequireRole(Roles.HrManager));
     options.AddPolicy(Policies.HrOrAdmin, p => p.RequireRole(Roles.HrManager, Roles.Administrator));
     options.AddPolicy(Policies.Authenticated, p => p.RequireAuthenticatedUser());
+    // Privileged pages require an MFA-authenticated session. The claim is only
+    // issued by Identity after a successful two-factor sign-in.
+    options.AddPolicy(Policies.RequireMfa, p =>
+    {
+        p.RequireRole(Roles.Administrator, Roles.HrManager);
+        p.RequireClaim(Policies.MfaClaimType, "mfa");
+    });
 });
 
 builder.Services.AddControllersWithViews(options =>
@@ -146,7 +186,64 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<EmployeePhotoService>();
 builder.Services.AddSingleton<TimeZoneProvider>();
-builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
+
+// Split health checks: /health/live is process-only, /health/ready also proves the
+// database is reachable. Load balancers should use /health/live so a database blip
+// does not cause a restart storm.
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
+
+// OpenTelemetry: traces and metrics ship to the configured OTLP endpoint. With no
+// endpoint configured (the default) the exporters are effectively no-ops.
+var otelEndpoint = builder.Configuration["OpenTelemetry:OtlpEndpoint"];
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService(
+        serviceName: builder.Configuration["OpenTelemetry:ServiceName"] ?? "Emplyo",
+        serviceVersion: typeof(Program).Assembly.GetName().Version?.ToString()))
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddAspNetCoreInstrumentation(options =>
+            {
+                options.Filter = httpContext =>
+                    !httpContext.Request.Path.StartsWithSegments("/health")
+                    && !httpContext.Request.Path.StartsWithSegments("/static");
+                options.RecordException = true;
+            })
+            .AddHttpClientInstrumentation()
+            .AddSqlClientInstrumentation();
+        if (!string.IsNullOrWhiteSpace(otelEndpoint))
+            tracing.AddOtlpExporter();
+    })
+    .WithMetrics(metrics =>
+    {
+        metrics
+            .AddAspNetCoreInstrumentation()
+            .AddRuntimeInstrumentation()
+            .AddHttpClientInstrumentation();
+        if (!string.IsNullOrWhiteSpace(otelEndpoint))
+            metrics.AddOtlpExporter();
+    });
+
+// Data Protection: keys are persisted under App_Data (or the configured directory)
+// so cookies and antiforgery tokens survive redeploys. The Docker image mounts this
+// path as a volume.
+var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysDirectory"];
+if (string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+    dataProtectionKeysPath = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "DataProtection-Keys");
+if (!Path.IsPathRooted(dataProtectionKeysPath))
+    dataProtectionKeysPath = Path.Combine(builder.Environment.ContentRootPath, dataProtectionKeysPath);
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath))
+    .SetApplicationName("Emplyo");
+
+// Announcement notification emails: a background processor queues newly published
+// announcements into the durable email outbox. Disabled automatically when email
+// is off.
+var announcementEmailOptions = new AnnouncementEmailProcessorOptions();
+builder.Configuration.GetSection("Announcements:Email").Bind(announcementEmailOptions);
+builder.Services.AddSingleton(announcementEmailOptions);
+builder.Services.AddHostedService<AnnouncementEmailProcessor>();
 
 var app = builder.Build();
 
@@ -222,11 +319,24 @@ app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMfaEnforcement();
 
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapHub<NotificationHub>("/hubs/notifications");
 
+// Liveness is process-only (no dependency checks): suitable for container restart
+// policies. Readiness additionally proves SQL Server connectivity.
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = _ => false
+});
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
+// Backwards-compatible alias: full readiness (database included).
 app.MapHealthChecks("/health");
 
 await app.RunAsync();

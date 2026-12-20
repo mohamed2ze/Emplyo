@@ -1,0 +1,92 @@
+@model Emplyo.Application.Employees.EmployeeCsvImportResultDto?
+@{
+    ViewData["Title"] = "Import employees";
+}
+<div class="page-head">
+    <div class="page-head__text">
+        <nav class="breadcrumb"><a asp-action="Index">Employees</a><span>/</span>Import</nav>
+        <h1>Import employees from CSV</h1>
+        <p>Create employee records in bulk. Existing employee numbers or work emails are skipped and never overwritten.</p>
+    </div>
+    <div class="page-head__actions">
+        <a class="btn btn-secondary" asp-action="Index"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to employees</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card__head"><h3>Upload CSV file</h3></div>
+    <div class="card__body">
+        <form asp-action="Import" method="post" enctype="multipart/form-data">
+            <div class="field mb-3">
+                <label for="file">CSV file <span class="req">*</span></label>
+                <input id="file" name="file" type="file" accept=".csv,text/csv" class="form-control" required aria-describedby="importHelp" />
+                <span id="importHelp" class="hint">Maximum 2 MB. First row must be a header.</span>
+            </div>
+            <button class="btn btn-primary" type="submit"><i class="bi bi-upload" aria-hidden="true"></i> Import employees</button>
+        </form>
+        <div class="mt-3">
+            <p class="mb-1"><strong>Expected columns</strong></p>
+            <p class="small text-muted mb-0"><code>EmployeeNumber,FirstName,LastName,WorkEmail,Department,Position,EmploymentType,HireDate,Status</code></p>
+            <p class="small text-muted mb-0">HireDate format: <code>YYYY-MM-DD</code>. Department and Position are matched by name and may be left blank. EmploymentType defaults to FullTime; Status defaults to Pending.</p>
+        </div>
+    </div>
+</div>
+
+@if (Model is not null)
+{
+    <div class="card mt-4">
+        <div class="card__head">
+            <h3>Import results</h3>
+            <span class="badge-status is-approved">@Model.Created created</span>
+            <span class="badge-status is-pending">@Model.SkippedExisting skipped</span>
+            @if (Model.Failed > 0)
+            {
+                <span class="badge-status is-rejected">@Model.Failed failed</span>
+            }
+        </div>
+        <div class="card__body p-0">
+            @if (Model.Rows.Any())
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <caption class="visually-hidden">Per-row CSV import results</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Line</th>
+                                <th scope="col">Employee number</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Work email</th>
+                                <th scope="col">Result</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var row in Model.Rows)
+                        {
+                            <tr>
+                                <td>@row.Line</td>
+                                <td>@row.EmployeeNumber</td>
+                                <td>@row.FirstName @row.LastName</td>
+                                <td>@row.WorkEmail</td>
+                                <td>
+                                    @if (string.IsNullOrEmpty(row.Error))
+                                    {
+                                        <span class="badge-status is-approved">Created</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-status is-rejected">@row.Error</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="empty"><p class="mb-0">No data rows were found in the uploaded file.</p></div>
+            }
+        </div>
+    </div>
+}

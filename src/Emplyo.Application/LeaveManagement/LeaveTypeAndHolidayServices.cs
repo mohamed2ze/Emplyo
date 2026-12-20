@@ -34,6 +34,8 @@ public class LeaveTypeService : ILeaveTypeService
                 DefaultAnnualEntitlement = t.DefaultAnnualEntitlement,
                 RequiresApproval = t.RequiresApproval,
                 IsActive = t.IsActive,
+                MaxCarryOverDays = t.MaxCarryOverDays,
+                ProrateFirstYear = t.ProrateFirstYear,
                 RequestCount = t.LeaveRequests.Count
             })
             .ToListAsync(ct);
@@ -49,6 +51,8 @@ public class LeaveTypeService : ILeaveTypeService
                 Description = t.Description,
                 IsPaid = t.IsPaid,
                 DefaultAnnualEntitlement = t.DefaultAnnualEntitlement,
+                MaxCarryOverDays = t.MaxCarryOverDays,
+                ProrateFirstYear = t.ProrateFirstYear,
                 RequiresApproval = t.RequiresApproval,
                 IsActive = t.IsActive
             })
@@ -66,6 +70,8 @@ public class LeaveTypeService : ILeaveTypeService
             Description = dto.Description,
             IsPaid = dto.IsPaid,
             DefaultAnnualEntitlement = dto.DefaultAnnualEntitlement,
+            MaxCarryOverDays = dto.MaxCarryOverDays,
+            ProrateFirstYear = dto.ProrateFirstYear,
             RequiresApproval = dto.RequiresApproval,
             IsActive = dto.IsActive,
             CreatedAtUtc = _clock.UtcNow,
@@ -88,6 +94,8 @@ public class LeaveTypeService : ILeaveTypeService
         type.Description = dto.Description;
         type.IsPaid = dto.IsPaid;
         type.DefaultAnnualEntitlement = dto.DefaultAnnualEntitlement;
+        type.MaxCarryOverDays = dto.MaxCarryOverDays;
+        type.ProrateFirstYear = dto.ProrateFirstYear;
         type.RequiresApproval = dto.RequiresApproval;
         type.IsActive = dto.IsActive;
         type.UpdatedAtUtc = _clock.UtcNow;
@@ -121,8 +129,11 @@ public class HolidayService : IHolidayService
         return await query.OrderBy(h => h.Date)
             .Select(h => new HolidayDto
             {
-                Id = h.Id, Name = h.Name, Date = h.Date,
-                Description = h.Description, IsRecurringAnnually = h.IsRecurringAnnually
+                Id = h.Id,
+                Name = h.Name,
+                Date = h.Date,
+                Description = h.Description,
+                IsRecurringAnnually = h.IsRecurringAnnually
             })
             .ToListAsync(ct);
     }
@@ -169,7 +180,10 @@ public class HolidayService : IHolidayService
         => await _db.Holidays.AsNoTracking().Where(h => h.Id == id)
             .Select(h => new HolidayFormDto
             {
-                Name = h.Name, Date = h.Date, Description = h.Description, IsRecurringAnnually = h.IsRecurringAnnually
+                Name = h.Name,
+                Date = h.Date,
+                Description = h.Description,
+                IsRecurringAnnually = h.IsRecurringAnnually
             }).FirstOrDefaultAsync(ct);
 
     public async Task<int> CreateAsync(HolidayFormDto dto, CancellationToken ct = default)

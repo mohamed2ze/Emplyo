@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Reflection;
 using System.Text.Json;
 using Emplyo.Infrastructure.Identity;
@@ -5,6 +6,7 @@ using Emplyo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
@@ -46,9 +48,7 @@ public class EmplyoWebAppFactory : WebApplicationFactory<Program>
                 ["Demo:Password"] = DemoPassword ?? string.Empty
             }));
 
-        var baseConnection = Environment.GetEnvironmentVariable("EMPLYO_TEST_CONNECTION") ?? ReadConnectionFromSecretsFile();
-        var testConnection = baseConnection?.Replace("Database=Emplyo;", "Database=Emplyo_Test;");
-        ConnectionString = testConnection ?? string.Empty;
+        ConnectionString = BuildTestConnectionString();
 
         builder.ConfigureServices(services =>
         {
@@ -73,6 +73,25 @@ public class EmplyoWebAppFactory : WebApplicationFactory<Program>
                     }));
             }
         });
+    }
+
+    /// <summary>
+    /// Derives the dedicated <c>Emplyo_Test</c> connection from the configured
+    /// base connection using a real SQL Server connection-string parser, so any
+    /// key order, casing, or quoting works. The test database is migrated and
+    /// seeded but never dropped or reset; tests must tolerate prior data.
+    /// </summary>
+    private static string BuildTestConnectionString()
+    {
+        var baseConnection = Environment.GetEnvironmentVariable("EMPLYO_TEST_CONNECTION") ?? ReadConnectionFromSecretsFile();
+        if (string.IsNullOrWhiteSpace(baseConnection))
+            return string.Empty;
+
+        var builder = new SqlConnectionStringBuilder(baseConnection)
+        {
+            InitialCatalog = "Emplyo_Test"
+        };
+        return builder.ConnectionString;
     }
 
     private static string? ReadConnectionFromSecretsFile()

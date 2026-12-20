@@ -25,20 +25,15 @@ public class UserAdminService : IUserAdminService
     public async Task<PagedResult<UserListItemDto>> GetPagedAsync(string? search, string? role, int page, int pageSize, CancellationToken ct = default)
     {
         (page, pageSize) = Paging.Normalize(page, pageSize);
-        var users = await _identity.SearchUsersAsync(search, ct);
+        var users = await _identity.GetPagedAsync(search, role, page, pageSize, ct);
 
-        if (!string.IsNullOrWhiteSpace(role))
-            users = users.Where(u => u.Roles.Contains(role)).ToList();
-
-        var total = users.Count;
-        var pageUsers = users.Skip((page - 1) * pageSize).Take(pageSize).ToList();
-        var employeeIds = pageUsers.Where(u => u.EmployeeId.HasValue).Select(u => u.EmployeeId!.Value).Distinct().ToList();
+        var employeeIds = users.Items.Where(u => u.EmployeeId.HasValue).Select(u => u.EmployeeId!.Value).Distinct().ToList();
 
         var employeeNames = await _db.Employees.AsNoTracking()
             .Where(e => employeeIds.Contains(e.Id))
             .ToDictionaryAsync(e => e.Id, e => e.FirstName + " " + e.LastName, ct);
 
-        var items = pageUsers.Select(u => new UserListItemDto
+        var items = users.Items.Select(u => new UserListItemDto
         {
             Id = u.Id,
             Email = u.Email,
@@ -50,7 +45,7 @@ public class UserAdminService : IUserAdminService
             LastLoginUtc = u.LastLoginUtc
         }).ToList();
 
-        return PagedResult<UserListItemDto>.Create(items, page, pageSize, total);
+        return PagedResult<UserListItemDto>.Create(items, page, pageSize, users.TotalCount);
     }
 
     public async Task<UserListItemDto?> GetByIdAsync(string id, CancellationToken ct = default)
@@ -68,8 +63,14 @@ public class UserAdminService : IUserAdminService
 
         return new UserListItemDto
         {
-            Id = u.Id, Email = u.Email, DisplayName = u.DisplayName, Roles = u.Roles,
-            IsActive = u.IsActive, EmployeeId = u.EmployeeId, EmployeeName = employeeName, LastLoginUtc = u.LastLoginUtc
+            Id = u.Id,
+            Email = u.Email,
+            DisplayName = u.DisplayName,
+            Roles = u.Roles,
+            IsActive = u.IsActive,
+            EmployeeId = u.EmployeeId,
+            EmployeeName = employeeName,
+            LastLoginUtc = u.LastLoginUtc
         };
     }
 
@@ -99,7 +100,9 @@ public class UserAdminService : IUserAdminService
 
         await _audit.RecordAsync(new AuditEntry
         {
-            Action = "User.Created", TargetType = "ApplicationUser", TargetId = result.UserId,
+            Action = "User.Created",
+            TargetType = "ApplicationUser",
+            TargetId = result.UserId,
             Metadata = $"Email={dto.Email};Role={dto.Role}"
         }, ct);
 
@@ -143,7 +146,9 @@ public class UserAdminService : IUserAdminService
 
         await _audit.RecordAsync(new AuditEntry
         {
-            Action = "User.Updated", TargetType = "ApplicationUser", TargetId = id,
+            Action = "User.Updated",
+            TargetType = "ApplicationUser",
+            TargetId = id,
             Metadata = $"Role={dto.Role};Active={dto.IsActive};Email={user.Email}"
         }, ct);
     }
@@ -156,7 +161,9 @@ public class UserAdminService : IUserAdminService
 
         await _audit.RecordAsync(new AuditEntry
         {
-            Action = "User.PasswordReset", TargetType = "ApplicationUser", TargetId = id
+            Action = "User.PasswordReset",
+            TargetType = "ApplicationUser",
+            TargetId = id
         }, ct);
     }
 

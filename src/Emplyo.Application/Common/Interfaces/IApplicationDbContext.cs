@@ -21,6 +21,7 @@ public interface IApplicationDbContext
     DbSet<OffboardingTask> OffboardingTasks { get; }
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<AppSetting> AppSettings { get; }
+    DbSet<EmailOutboxMessage> EmailOutboxMessages { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

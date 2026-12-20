@@ -4,6 +4,8 @@ using Emplyo.Domain.Enums;
 using Emplyo.Domain.Exceptions;
 using Emplyo.Infrastructure.Persistence;
 using Emplyo.UnitTests.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Emplyo.UnitTests;
@@ -12,8 +14,11 @@ public class AnnouncementServiceTests
 {
     private static readonly DateTime Now = new(2026, 6, 15, 9, 0, 0, DateTimeKind.Utc);
 
-    private static AnnouncementService Create(AppDbContext db, FakeAudit? audit = null)
-        => new(db, audit ?? new FakeAudit(), new FakeClock { UtcNow = Now });
+    private static AnnouncementService Create(AppDbContext db, FakeAudit? audit = null,
+        FakeIdentityService? identity = null, FakeEmailQueue? queue = null, FakeEmailSender? sender = null)
+        => new(db, audit ?? new FakeAudit(), new FakeClock { UtcNow = Now },
+            identity ?? new FakeIdentityService(), queue ?? new FakeEmailQueue(), sender ?? new FakeEmailSender(),
+            NullLogger<AnnouncementService>.Instance);
 
     private static AnnouncementFormDto Form(
         string title = "Office update",
@@ -23,32 +28,32 @@ public class AnnouncementServiceTests
         DateTime? publishAt = null,
         DateTime? expiresAt = null,
         int? departmentId = null) => new()
-    {
-        Title = title,
-        Body = body,
-        Audience = audience,
-        PublishNow = publishNow,
-        PublishAt = publishAt,
-        ExpiresAt = expiresAt,
-        DepartmentId = departmentId
-    };
+        {
+            Title = title,
+            Body = body,
+            Audience = audience,
+            PublishNow = publishNow,
+            PublishAt = publishAt,
+            ExpiresAt = expiresAt,
+            DepartmentId = departmentId
+        };
 
     private static Announcement NewAnnouncement(string title, AnnouncementAudience audience = AnnouncementAudience.Everyone,
         bool published = true, DateTime? publishAt = null, DateTime? expiresAt = null, int? departmentId = null,
         DateTime? createdAt = null) => new()
-    {
-        Title = title,
-        Body = "Body",
-        Audience = audience,
-        IsPublished = published,
-        PublishAtUtc = publishAt,
-        ExpiresAtUtc = expiresAt,
-        DepartmentId = departmentId,
-        CreatedByUserId = "author",
-        CreatedByName = "Author",
-        CreatedAtUtc = createdAt ?? Now.AddDays(-1),
-        UpdatedAtUtc = createdAt ?? Now.AddDays(-1)
-    };
+        {
+            Title = title,
+            Body = "Body",
+            Audience = audience,
+            IsPublished = published,
+            PublishAtUtc = publishAt,
+            ExpiresAtUtc = expiresAt,
+            DepartmentId = departmentId,
+            CreatedByUserId = "author",
+            CreatedByName = "Author",
+            CreatedAtUtc = createdAt ?? Now.AddDays(-1),
+            UpdatedAtUtc = createdAt ?? Now.AddDays(-1)
+        };
 
     [Fact]
     public async Task Create_publishes_trims_and_clears_an_irrelevant_department()
@@ -260,5 +265,48 @@ public class AnnouncementServiceTests
         await service.DeleteAsync(announcement.Id);
 
         Assert.Null(await service.GetByIdAsync(announcement.Id));
+    }
+
+    [Fact]
+    public async Task Announcement_email_queue_respects_audience_and_is_idempotent()
+    {
+        using var db = TestDb.Create();
+        var identity = new FakeIdentityService();
+        identity.AddUser("admin-1", "admin@test.local", "Admin", true, "Administrator");
+        identity.AddUser("hr-1", "hr@test.local", "HR", true, "HRManager");
+        identity.AddUser("emp-1", "emp@test.local", "Employee", true, "Employee");
+        identity.AddUser("emp-2", "inactive@test.local", "Inactive", false, "Employee");
+        var queue = new FakeEmailQueue();
+        var sender = new FakeEmailSender { IsEnabled = true };
+        var announcement = NewAnnouncement("HR only", audience: AnnouncementAudience.HrManagers);
+        announcement.PublishAtUtc = Now.AddMinutes(-1);
+        db.Announcements.Add(announcement);
+        await db.SaveChangesAsync();
+        var service = Create(db, identity: identity, queue: queue, sender: sender);
+
+        var queued = await service.QueueNewAnnouncementEmailsAsync();
+        var secondPass = await service.QueueNewAnnouncementEmailsAsync();
+
+        Assert.Equal(2, queued);
+        Assert.Equal(0, secondPass);
+        Assert.Equal(new[] { "admin@test.local", "hr@test.local" },
+            queue.Enqueued.Select(e => e.To).OrderBy(e => e).ToArray());
+        Assert.NotNull((await db.Announcements.FindAsync(announcement.Id))!.EmailQueuedAtUtc);
+    }
+
+    [Fact]
+    public async Task Announcement_email_queue_is_skipped_when_email_is_disabled()
+    {
+        using var db = TestDb.Create();
+        var identity = new FakeIdentityService();
+        identity.AddUser("emp-1", "emp@test.local", "Employee", true, "Employee");
+        var queue = new FakeEmailQueue();
+        db.Announcements.Add(NewAnnouncement("In-app only"));
+        await db.SaveChangesAsync();
+        var service = Create(db, identity: identity, queue: queue, sender: new FakeEmailSender { IsEnabled = false });
+
+        Assert.Equal(0, await service.QueueNewAnnouncementEmailsAsync());
+        Assert.Empty(queue.Enqueued);
+        Assert.Null((await db.Announcements.SingleAsync()).EmailQueuedAtUtc);
     }
 }

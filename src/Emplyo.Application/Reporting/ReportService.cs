@@ -64,9 +64,9 @@ public class ReportService : IReportService
                 DepartmentName = b.Employee.Department != null ? b.Employee.Department.Name : null,
                 LeaveTypeName = b.LeaveType.Name,
                 Year = b.Year,
-                Entitlement = b.Entitlement,
+                Entitlement = b.Entitlement + b.CarriedOverDays,
                 Used = b.Used,
-                Remaining = b.Entitlement - b.Used
+                Remaining = b.Entitlement + b.CarriedOverDays - b.Used
             }).ToListAsync(ct);
     }
 

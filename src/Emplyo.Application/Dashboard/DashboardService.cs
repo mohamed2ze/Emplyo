@@ -37,23 +37,43 @@ public class DashboardService : IDashboardService
     public async Task<AdminDashboardDto> GetAdminDashboardAsync(CancellationToken ct = default)
     {
         var statusSummary = await _reports.GetStatusSummaryAsync(ct);
+        var employeeCounts = await _db.Employees.AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Total = g.Count(),
+                Active = g.Count(e => e.EmploymentStatus == EmploymentStatus.Active),
+                OnLeave = g.Count(e => e.EmploymentStatus == EmploymentStatus.OnLeave),
+                Terminated = g.Count(e => e.EmploymentStatus == EmploymentStatus.Terminated)
+            })
+            .FirstOrDefaultAsync(ct);
+        var referenceCounts = await _db.Departments.AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new { Departments = g.Count(), Positions = _db.Positions.Count() })
+            .FirstOrDefaultAsync(ct) ?? new { Departments = 0, Positions = 0 };
         var recentActivity = await _db.AuditLogs.AsNoTracking()
             .OrderByDescending(a => a.TimestampUtc).Take(8)
             .Select(a => new AuditLogDto
             {
-                Id = a.Id, EventId = a.EventId, ActorName = a.ActorName, Action = a.Action,
-                TargetType = a.TargetType, TargetId = a.TargetId, Outcome = a.Outcome,
-                Metadata = a.Metadata, TimestampUtc = a.TimestampUtc
+                Id = a.Id,
+                EventId = a.EventId,
+                ActorName = a.ActorName,
+                Action = a.Action,
+                TargetType = a.TargetType,
+                TargetId = a.TargetId,
+                Outcome = a.Outcome,
+                Metadata = a.Metadata,
+                TimestampUtc = a.TimestampUtc
             }).ToListAsync(ct);
 
         return new AdminDashboardDto
         {
-            TotalEmployees = await _db.Employees.CountAsync(ct),
-            ActiveEmployees = await _db.Employees.CountAsync(e => e.EmploymentStatus == EmploymentStatus.Active, ct),
-            OnLeaveCount = await _db.Employees.CountAsync(e => e.EmploymentStatus == EmploymentStatus.OnLeave, ct),
-            TerminatedCount = await _db.Employees.CountAsync(e => e.EmploymentStatus == EmploymentStatus.Terminated, ct),
-            DepartmentCount = await _db.Departments.CountAsync(ct),
-            PositionCount = await _db.Positions.CountAsync(ct),
+            TotalEmployees = employeeCounts?.Total ?? 0,
+            ActiveEmployees = employeeCounts?.Active ?? 0,
+            OnLeaveCount = employeeCounts?.OnLeave ?? 0,
+            TerminatedCount = employeeCounts?.Terminated ?? 0,
+            DepartmentCount = referenceCounts.Departments,
+            PositionCount = referenceCounts.Positions,
             PendingLeaveRequests = await _leave.GetPendingCountAsync(null, ct),
             RecentHires = await _reports.GetRecentHiresAsync(5, ct),
             UpcomingHolidays = await _holidays.GetUpcomingAsync(4, ct),
@@ -75,15 +95,28 @@ public class DashboardService : IDashboardService
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(ct);
 
+        // One grouped aggregate replaces four sequential COUNT round-trips.
+        var employeeStats = await _db.Employees.AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Total = g.Count(),
+                Active = g.Count(e => e.EmploymentStatus == EmploymentStatus.Active),
+                Terminated = g.Count(e => e.EmploymentStatus == EmploymentStatus.Terminated),
+                NewHiresThisMonth = g.Count(e => e.HireDate >= monthStart),
+                Onboarding = g.Count(e => e.OnboardingTasks.Any())
+            })
+            .FirstOrDefaultAsync(ct);
+
         var milestones = await GetUpcomingMilestonesAsync(today, ct);
 
         return new HrDashboardDto
         {
-            Headcount = await _db.Employees.CountAsync(e => e.EmploymentStatus != EmploymentStatus.Terminated, ct),
-            ActiveEmployees = await _db.Employees.CountAsync(e => e.EmploymentStatus == EmploymentStatus.Active, ct),
+            Headcount = (employeeStats?.Total ?? 0) - (employeeStats?.Terminated ?? 0),
+            ActiveEmployees = employeeStats?.Active ?? 0,
             PendingLeaveRequests = await _leave.GetPendingCountAsync(null, ct),
-            NewHiresThisMonth = await _db.Employees.CountAsync(e => e.HireDate >= monthStart, ct),
-            OnboardingInProgress = await _db.Employees.CountAsync(e => e.OnboardingTasks.Any(), ct),
+            NewHiresThisMonth = employeeStats?.NewHiresThisMonth ?? 0,
+            OnboardingInProgress = employeeStats?.Onboarding ?? 0,
             PresentToday = todayRecords.FirstOrDefault(r => r.Status == AttendanceStatus.Present)?.Count ?? 0,
             LateToday = todayRecords.FirstOrDefault(r => r.Status == AttendanceStatus.Late)?.Count ?? 0,
             AbsentToday = todayRecords.FirstOrDefault(r => r.Status == AttendanceStatus.Absent)?.Count ?? 0,
@@ -106,7 +139,9 @@ public class DashboardService : IDashboardService
 
         var leaveRequests = await _leave.GetPagedAsync(new LeaveFilter
         {
-            EmployeeId = employeeId, Page = 1, PageSize = 5
+            EmployeeId = employeeId,
+            Page = 1,
+            PageSize = 5
         }, ct);
 
         return new EmployeeDashboardDto

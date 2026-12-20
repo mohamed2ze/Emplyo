@@ -5,6 +5,13 @@ namespace Emplyo.Infrastructure.Services;
 
 public class FileStorageOptions
 {
+    /// <summary>
+    /// Storage provider key. Only <c>Local</c> (the default) ships in the box; the
+    /// service is registered behind <see cref="IFileStorageService"/> so an
+    /// organization can add an object-store implementation and register it here.
+    /// </summary>
+    public string Provider { get; set; } = "Local";
+
     public string DocumentsRoot { get; set; } = "App_Data/documents";
 }
 

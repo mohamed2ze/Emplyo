@@ -25,6 +25,7 @@ COPY --from=build --chown=app:app /app/publish .
 # Persistent locations for uploaded documents and Data Protection keys. Mount
 # volumes over these paths (see docker-compose.yml). Both must remain writable
 # by the app user so documents survive redeploys and sessions stay valid.
+ENV DataProtection__KeysDirectory=/home/app/.aspnet/DataProtection-Keys
 RUN mkdir -p /var/lib/emplyo/documents /home/app/.aspnet/DataProtection-Keys \
     && chown -R app:app /var/lib/emplyo /home/app/.aspnet
 

@@ -17,6 +17,7 @@ namespace Emplyo.Web.Controllers;
 public class EmployeesController : Controller
 {
     private readonly IEmployeeService _employees;
+    private readonly IEmployeeImportService _employeeImport;
     private readonly IDepartmentService _departments;
     private readonly IPositionService _positions;
     private readonly IAttendanceService _attendance;
@@ -27,6 +28,7 @@ public class EmployeesController : Controller
 
     public EmployeesController(
         IEmployeeService employees,
+        IEmployeeImportService employeeImport,
         IDepartmentService departments,
         IPositionService positions,
         IAttendanceService attendance,
@@ -36,6 +38,7 @@ public class EmployeesController : Controller
         ICurrentUserService currentUser)
     {
         _employees = employees;
+        _employeeImport = employeeImport;
         _departments = departments;
         _positions = positions;
         _attendance = attendance;
@@ -194,6 +197,42 @@ public class EmployeesController : Controller
 
         TempData["Success"] = "Profile photo updated.";
         return RedirectToAction(nameof(Edit), new { id });
+    }
+
+    [HttpGet]
+    [Authorize(Policy = Policies.HrOrAdmin)]
+    public IActionResult Import()
+    {
+        ViewData["Title"] = "Import employees";
+        return View();
+    }
+
+    [HttpPost]
+    [Authorize(Policy = Policies.HrOrAdmin)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 2 * 1024 * 1024)]
+    [RequestSizeLimit(2 * 1024 * 1024)]
+    public async Task<IActionResult> Import(IFormFile? file, CancellationToken ct)
+    {
+        ViewData["Title"] = "Import employees";
+
+        if (file is null || file.Length == 0)
+        {
+            TempData["Error"] = "Choose a non-empty CSV file to import.";
+            return View();
+        }
+
+        if (!string.Equals(Path.GetExtension(file.FileName), ".csv", StringComparison.OrdinalIgnoreCase))
+        {
+            TempData["Error"] = "Only .csv files can be imported.";
+            return View();
+        }
+
+        using var reader = new StreamReader(file.OpenReadStream(), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var csv = await reader.ReadToEndAsync(ct);
+        var result = await _employeeImport.ImportAsync(csv, ct);
+
+        TempData["Success"] = $"Import finished: {result.Created} created, {result.SkippedExisting} skipped, {result.Failed} failed.";
+        return View(result);
     }
 
     [HttpGet]

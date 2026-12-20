@@ -16,6 +16,14 @@ public interface INotificationService
     Task NotifyRoleAsync(string role, string title, string message, string? url = null,
         Emplyo.Domain.Enums.NotificationType type = Emplyo.Domain.Enums.NotificationType.General,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Notifies every active user in any of the supplied roles. Users holding
+    /// more than one of the roles receive a single notification.
+    /// </summary>
+    Task NotifyRolesAsync(IEnumerable<string> roles, string title, string message, string? url = null,
+        Emplyo.Domain.Enums.NotificationType type = Emplyo.Domain.Enums.NotificationType.General,
+        CancellationToken ct = default);
 }
 
 public interface IFileStorageService

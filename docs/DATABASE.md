@@ -15,13 +15,14 @@
 | `Employee` | Employee profile | unique `EmployeeNumber`, unique `WorkEmail`, indexes on department/status; `rowversion` |
 | `Department` | Organizational unit | unique `Name`; optional department head |
 | `Position` | Job position | unique (`Title`, `DepartmentId`) |
-| `LeaveType` | Configurable leave category | unique `Name` |
-| `LeaveBalance` | Per-employee, per-type, per-year balance | unique (`EmployeeId`,`LeaveTypeId`,`Year`); `rowversion` |
-| `LeaveRequest` | Leave request and decision | indexes on (`EmployeeId`,`Status`), `StartDate`; `rowversion` |
+| `LeaveType` | Configurable leave category | unique `Name`; `MaxCarryOverDays`, `ProrateFirstYear` |
+| `LeaveBalance` | Per-employee, per-type, per-year balance | unique (`EmployeeId`,`LeaveTypeId`,`Year`); `CarriedOverDays`, `CarriedOverFromYear`; `rowversion` |
+| `LeaveRequest` | Leave request and decision | indexes on (`EmployeeId`,`Status`), `StartDate`; `DayPortion`, `DaySession`; `rowversion` |
 | `AttendanceRecord` | Daily attendance | unique (`EmployeeId`,`WorkDate`); `rowversion` |
 | `Holiday` | Company holiday calendar | unique (`Date`,`Name`) |
-| `Announcement` | Company announcement | audience targeting; optional schedule/expiry |
+| `Announcement` | Company announcement | audience targeting; optional schedule/expiry; `EmailQueuedAtUtc`; `rowversion` |
 | `Notification` | In-app notification | index on (`UserId`,`IsRead`) |
+| `EmailOutboxMessage` | Durable outbound email queue | index on (`Status`,`NextAttemptAtUtc`); attempt/error/lease fields; `rowversion` |
 | `EmployeeDocument` | Document metadata | `rowversion` |
 | `OnboardingTask` | Onboarding checklist item | cascade with employee |
 | `OffboardingCase` / `OffboardingTask` | Offboarding case + checklist | cascade |
@@ -61,8 +62,12 @@
 
 ## Migrations
 
-The initial migration is `InitialCreate` under
-`src/Emplyo.Infrastructure/Persistence/Migrations`.
+The migrations under `src/Emplyo.Infrastructure/Persistence/Migrations` are:
+
+| Migration | Highlights |
+| --- | --- |
+| `InitialCreate` | Baseline schema, indexes, and `rowversion` concurrency tokens |
+| `RoadmapFeatures` | Partial-day leave columns (`DayPortion`, `DaySession`), leave type carry-over/proration flags, `LeaveBalance.CarriedOverDays`/`CarriedOverFromYear`, announcement row version + `EmailQueuedAtUtc`, and the `EmailOutboxMessages` table. `Up` copies legacy `IsHalfDay = true` rows to `DayPortion = 50` before dropping the column; `Down` restores it. |
 
 Apply migrations (also seeds roles and baseline settings):
 
@@ -79,6 +84,10 @@ dotnet ef migrations add <Name> \
   --output-dir Persistence/Migrations
 ```
 
+`AppDbContext` configures `rowversion` as SQL Server `IsRowVersion()`; other
+providers (the SQLite in-memory unit-test harness) use a non-generated
+concurrency token so the same model works in tests.
+
 ## Initialization rules
 
 - The application **never** calls `EnsureCreated`, `Migrate`, or `Drop` during
@@ -86,6 +95,12 @@ dotnet ef migrations add <Name> \
 - Startup seeds roles idempotently and tolerates an unreachable database.
 - First administrator provisioning (`seed-admin`) and development seeding
   (`seed-dev-data`) are explicit, idempotent CLI commands.
+- Leave accrual (`accrue-leave --year <YYYY>`), rollover
+  (`rollover-leave --year <YYYY>`), employee CSV import
+  (`import-employees --file <path>`), data-subject export
+  (`export-employee --employee-id <id> --out <path>`), and retention cleanup
+  (`apply-retention`) are explicit CLI commands that ensure pending migrations
+  first; they never run at startup.
 
 ## Backup and retention
 
@@ -93,5 +108,10 @@ dotnet ef migrations add <Name> \
   backups, or volume snapshots of the container's data volume).
 - Soft lifecycle: terminated employees, leave history, and audit records are
   retained. Deletion of employee records is intentionally not exposed in the UI.
+- `apply-retention` deletes audit logs older than
+  `DataRetention:AuditLogRetentionDays` (default 730), notifications and delivered
+  outbox messages older than `DataRetention:NotificationRetentionDays` (default
+  180), with a minimum effective window of 30 days. Pending outbox rows are never
+  deleted.
 - Documents are stored on the filesystem outside the web root; back them up
   alongside database backups.

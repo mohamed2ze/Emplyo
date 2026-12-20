@@ -42,9 +42,15 @@ public class AuditQueryService : IAuditQueryService
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(a => new AuditLogDto
             {
-                Id = a.Id, EventId = a.EventId, ActorName = a.ActorName, Action = a.Action,
-                TargetType = a.TargetType, TargetId = a.TargetId, Outcome = a.Outcome,
-                Metadata = a.Metadata, TimestampUtc = a.TimestampUtc
+                Id = a.Id,
+                EventId = a.EventId,
+                ActorName = a.ActorName,
+                Action = a.Action,
+                TargetType = a.TargetType,
+                TargetId = a.TargetId,
+                Outcome = a.Outcome,
+                Metadata = a.Metadata,
+                TimestampUtc = a.TimestampUtc
             }).ToListAsync(ct);
 
         return PagedResult<AuditLogDto>.Create(items, page, pageSize, total);

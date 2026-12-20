@@ -1,0 +1,88 @@
+@model Emplyo.Web.Controllers.TwoFactorSetupViewModel
+@{
+    ViewData["Title"] = "Two-factor authentication";
+}
+<div class="page-head">
+    <div class="page-head__text">
+        <h1>Two-factor authentication</h1>
+        <p>Protect your account with a time-based one-time (TOTP) authenticator app.</p>
+    </div>
+    <div class="page-head__actions">
+        @if (Model.IsEnabled)
+        {
+            <span class="badge-status is-approved">Enabled</span>
+        }
+        else
+        {
+            <span class="badge-status is-pending">Not enabled</span>
+        }
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <div class="card__head"><h3>Authenticator app</h3></div>
+        <div class="card__body">
+            @if (Model.IsEnabled)
+            {
+                <div class="alert alert-success mb-3">
+                    Two-factor authentication is enabled. You will be asked for a code from your
+                    authenticator app each time you sign in.
+                </div>
+                <p class="text-muted">@Model.RemainingRecoveryCodes unused recovery code(s) remaining.</p>
+                <form asp-action="DisableTwoFactor" method="post" data-confirm="Disable two-factor authentication for your account?">
+                    <button class="btn btn-danger" type="submit"><i class="bi bi-shield-x" aria-hidden="true"></i> Disable two-factor</button>
+                </form>
+            }
+            else
+            {
+                <ol class="mb-3">
+                    <li>Install an authenticator app (for example Microsoft Authenticator, Google Authenticator, or 1Password).</li>
+                    <li>
+                        Generate your key and add the account:
+                        <form asp-action="GenerateAuthenticatorKey" method="post" class="mt-2">
+                            <button class="btn btn-secondary" type="submit" data-authenticator-generate>
+                                <i class="bi bi-qr-code" aria-hidden="true"></i> Generate authenticator key
+                            </button>
+                        </form>
+                        <div data-authenticator-key class="mt-2" hidden>
+                            <p class="mb-1">Manual entry secret:</p>
+                            <code data-authenticator-secret></code>
+                            <p class="small text-muted mt-1 mb-0">If your app cannot scan, paste this key manually, or use the otpauth URI shown after generating.</p>
+                            <p class="small mt-1 mb-0"><code data-authenticator-uri></code></p>
+                        </div>
+                    </li>
+                    <li>
+                        Enter the six-digit code from the app to finish:
+                        <form asp-action="EnableTwoFactor" method="post" class="mt-2" data-enable-form>
+                            <div class="field">
+                                <label for="code">Authenticator code</label>
+                                <input id="code" name="code" class="form-control" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
+                            </div>
+                            <button class="btn btn-primary" type="submit"><i class="bi bi-shield-check" aria-hidden="true"></i> Verify and enable</button>
+                        </form>
+                    </li>
+                </ol>
+            }
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card__head"><h3>Why enable it?</h3></div>
+        <div class="card__body">
+            <p>
+                Administrators and HR managers handle employee personal data. Two-factor
+                authentication ensures a stolen password alone cannot be used to access
+                employee records, documents, and compensation data.
+            </p>
+            <p class="text-muted mb-0">
+                Recovery codes let you sign in if you lose your authenticator device. Store them
+                somewhere safe when they are shown to you.
+            </p>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/two-factor.js" asp-append-version="true"></script>
+}

@@ -10,20 +10,26 @@ conventions to follow. For the reasoning behind the layering, see
 
 ```
 Emplyo/
-├── Emplyo.sln                     # Solution: 4 production projects + 2 test projects
+├── Emplyo.sln                     # Solution: 4 production projects + 3 test projects
+├── Directory.Build.props          # Shared MSBuild settings, incl. RestorePackagesWithLockFile
 ├── src/
 │   ├── Emplyo.Domain/              # Entities, enums, value objects, exceptions — pure C#
 │   ├── Emplyo.Application/        # Use cases: DTOs, service interfaces, services
 │   ├── Emplyo.Infrastructure/     # EF Core DbContext, Identity, migrations, integrations
 │   └── Emplyo.Web/                # MVC controllers, Razor views, composition root
 ├── tests/
-│   ├── Emplyo.UnitTests/           # Business-rule tests (EF InMemory + fakes)
+│   ├── Emplyo.UnitTests/           # Business-rule tests (SQLite in-memory + fakes)
 │   ├── Emplyo.IntegrationTests/    # Real HTTP + real SQL Server tests
-│   └── Emplyo.E2ETests/            # Real Chromium browser smoke tests
+│   └── Emplyo.E2ETests/            # Real Chromium browser + axe accessibility tests
 ├── docs/                           # All project documentation (see docs/README.md)
 ├── assets/                         # Branding source assets (README banner, icon source)
 ├── scripts/
-│   └── dev.sh                      # SQL Server container helper + run wrapper
+│   ├── dev.sh                      # SQL Server container helper + run wrapper
+│   ├── coverage.sh                 # Unit + integration coverage run and gate
+│   └── coverage_gate.py            # Cobertura merge + 65% line / 73% branch ratchet
+├── .github/
+│   ├── workflows/ci.yml            # Locked restore, format, build, tests, CodeQL, Trivy
+│   └── dependabot.yml              # NuGet + GitHub Actions updates
 ├── .vscode/                        # Workspace-shared VS Code launch/build tasks
 ├── Dockerfile                      # Multi-stage container image (hardened, non-root)
 └── docker-compose.yml              # Optional web-container deployment
@@ -68,11 +74,17 @@ Shared cross-cutting abstractions live in `Common/`:
 - `Common/Interfaces/` — `IApplicationDbContext`, `ICurrentUserService`,
   `IIdentityService`, `IAuditService`, `INotificationService`,
   `IFileStorageService`, `IAppSettingsService`, `IAppEmailSender`,
-  `IDateTimeProvider`
+  `IDateTimeProvider`, plus infrastructure abstractions in
+  `IInfrastructureServices.cs` (`ITransactionRunner`, `IMalwareScanner`,
+  `IEmailQueue`, `IRealtimeNotifier`). Additional module interfaces include
+  `ILeaveAdministrationService`, `IEmployeeImportService`,
+  `IDataRetentionService`, and `IDataExportService`.
 - `Common/Models/` — `PagedResult`, `AuditEntry`
+- `Common/DatabaseErrors.cs` — provider-agnostic unique-constraint detection
+  (SQL Server error numbers + SQLite constraint codes/messages).
 
-`DependencyInjection.cs` registers every module service — a new service must be
-added there.
+`DependencyInjection.cs` registers every module service and the background
+`AnnouncementEmailProcessor` — a new service must be added there.
 
 ### `src/Emplyo.Infrastructure`
 
@@ -81,9 +93,10 @@ added there.
 | `Persistence/` | `AppDbContext`, `DatabaseInitializer` (role seeding, admin/dev-data commands) |
 | `Persistence/Migrations/` | **Generated** EF Core migrations (committed intentionally) |
 | `Identity/` | `ApplicationUser` |
-| `Services/` | Implementations of Application abstractions (`FileStorageService`, `IdentityService`, `AuditService`, `AppSettingsService`, `SystemClock`, `LoggingEmailSender`) |
+| `Services/` | Implementations of Application abstractions: `FileStorageService` (Local provider), `IdentityService`, `AuditService`, `AppSettingsService`, `SystemClock`, `MailKitEmailSender`, `EmailOutboxService` + `EmailOutboxProcessor` (durable retry outbox), `EfTransactionRunner` (transaction + retry execution strategy), `ClamAvMalwareScanner` (optional ClamAV INSTREAM) |
 
-It is the only project referencing `Microsoft.EntityFrameworkCore.SqlServer`.
+It is the only project referencing `Microsoft.EntityFrameworkCore.SqlServer`
+(plus MailKit for SMTP).
 
 ### `src/Emplyo.Web`
 
@@ -94,27 +107,33 @@ The composition root and presentation layer.
 | `Controllers/` | One controller per feature area (thin; delegate to Application services); `SearchController` exposes the authenticated, role-scoped `GET /Search?q=` JSON endpoint used by the global search dialog |
 | `Views/` | `Views/<Controller>/<Action>.cshtml` + `Views/Shared/` partials/layouts |
 | `ViewModels/` | Strongly typed form/view models for complex pages (entities are never bound directly) |
-| `Services/` | HTTP-specific services: `CurrentUserService`, `EmployeePhotoService`, `TimeZoneProvider`, `Csv`, `Ui` (status badges, enum labels, and `HumanizeIdentifier`/`HumanizeAction`/`HumanizeKey`/`HumanizeMetadata` audit formatting), `ImageUploads`, `CliCommands`, `DemoAccountCatalog`, `ApplicationUserClaimsPrincipalFactory` |
-| `Authorization/` | `Roles` (re-exporting `AppRoles`) and `Policies` constants |
-| `Security/` | Security-headers middleware (CSP, nosniff, framing, cache/referrer policy) |
-| `Filters/` | `DomainExceptionFilter` (domain exceptions → friendly responses) |
-| `HealthChecks/` | `DatabaseHealthCheck` (`GET /health`) |
-| `wwwroot/` | `css/emplyo.css` (design-system components and responsive rules), `js/emplyo.js` (toasts, sidebar, confirm dialog, dirty guard, validation wiring, charts, clock, password toggle, leave preview, notifications, global search, table affordances), `img/`, `lib/` |
+| `Services/` | HTTP-specific services: `CurrentUserService`, `EmployeePhotoService`, `TimeZoneProvider`, `Csv`, `Ui` (status badges, enum labels, `ProgressClass`, and `HumanizeIdentifier`/`HumanizeAction`/`HumanizeKey`/`HumanizeMetadata` audit formatting), `ImageUploads`, `CliCommands`, `DemoAccountCatalog`, `ApplicationUserClaimsPrincipalFactory`, `SignalRRealtimeNotifier` |
+| `Authorization/` | `Roles` (re-exporting `AppRoles`) and `Policies` constants (including `RequireMfa`) |
+| `Security/` | Security-headers middleware (strict CSP, nosniff, framing, cache/referrer policy) and `MfaEnforcementMiddleware` (opt-in privileged MFA enforcement) |
+| `Filters/` | `DomainExceptionFilter` (domain exceptions/concurrency conflicts → 409/404/403/400 responses) |
+| `HealthChecks/` | `DatabaseHealthCheck` (`/health/ready` and `/health`) |
+| `Hubs/` | `NotificationHub` (`/hubs/notifications`, authenticated SignalR hub) |
+| `Views/Account/` | Login, forgot/reset password, `LoginWithTwoFactor`, `TwoFactorSetup`, `RecoveryCodes` |
+| `Views/Employees/` | CRUD views plus `Import.cshtml` for CSV employee import |
+| `wwwroot/` | `css/emplyo.css` (design-system components and responsive rules, no inline styles), `js/emplyo.js` (toasts, sidebar, confirm dialog, dirty guard, validation wiring, charts, clock, password toggle, partial-day leave preview, notifications + realtime SignalR client, global search, focusable table wraps), `js/two-factor.js`, `img/`, `lib/` (Bootstrap, jQuery, Chart.js, Inter, vendored SignalR) |
 
 Entry points:
 
 - `Program.cs` — composition root; builds the app, wires Identity, policies,
-  filters, and the request pipeline.
+  filters, Serilog/OpenTelemetry, Data Protection, health checks, SignalR, rate
+  limiting, and the request pipeline.
 - `Services/CliCommands.cs` — maintenance commands (`migrate`, `seed-admin`,
-  `seed-dev-data`) run via `dotnet run --project src/Emplyo.Web -- <command>`.
+  `seed-dev-data`, `accrue-leave`, `rollover-leave`, `import-employees`,
+  `export-employee`, `apply-retention`) run via
+  `dotnet run --project src/Emplyo.Web -- <command>`.
 
 ## Tests
 
 | Project | Scope | Layout |
 | --- | --- | --- |
-| `Emplyo.UnitTests` | Domain + Application business rules, plus infrastructure helpers | One file per area (`LeaveServiceTests`, …) + `TestSupport/` fakes |
-| `Emplyo.IntegrationTests` | Real HTTP, real Identity, real SQL Server, database constraints, search scoping, leave preview | `EmplyoWebAppFactory` (boots the app against the `Emplyo_Test` database) + `TestInfrastructure` helpers + test classes |
-| `Emplyo.E2ETests` | Real Chromium browser through Playwright against the running app | `EmplyoE2EFixture` (starts Kestrel, migrates/seeds `Emplyo_E2E`) + workflow tests, including confirm dialog, global search, mobile sidebar, and login toggle checks |
+| `Emplyo.UnitTests` | Domain + Application business rules and infrastructure helpers using per-test SQLite in-memory connections | One file per area (`LeaveServiceTests`, …) + `TestSupport/` (`TestDb` SQLite harness, fakes) |
+| `Emplyo.IntegrationTests` | Real HTTP, real Identity, real SQL Server, database constraints, search scoping, leave preview, MFA enrollment/login/recovery/disable, management page coverage, health endpoints | `EmplyoWebAppFactory` (boots the app against `Emplyo_Test` derived via `SqlConnectionStringBuilder`) + `TestInfrastructure` helpers + test classes |
+| `Emplyo.E2ETests` | Real Chromium browser through Playwright against the running app | `EmplyoE2EFixture` (starts Kestrel, migrates/seeds `Emplyo_E2E`) + workflow tests, `AccessibilityTests.cs` (axe-core WCAG 2.1 AA via vendored `Assets/axe.min.js`), confirm dialog, global search, mobile sidebar, login toggle checks |
 
 Integration tests use a dedicated **`Emplyo_Test`** database derived from
 `DefaultConnection` (override with `EMPLYO_TEST_CONNECTION`). The database is
@@ -165,9 +184,11 @@ operations at startup. See [ARCHITECTURE.md](ARCHITECTURE.md).
 | Path | Generated by | Committed? |
 | --- | --- | --- |
 | `src/Emplyo.Infrastructure/Persistence/Migrations/*` | `dotnet-ef` | Yes — schema history |
+| `packages.lock.json` (one per project) | `dotnet restore --use-lock-file` | Yes — locked restore |
+| `tests/Emplyo.E2ETests/Assets/axe.min.js` | Vendored axe-core | Yes — self-hosted accessibility scans |
 | `src/Emplyo.Web/wwwroot/lib/*` | Vendored upstream releases | Yes — self-hosting by design |
 | `src/*/bin/`, `src/*/obj/` | Build | No (ignored) |
-| `src/Emplyo.Web/App_Data/` | Runtime (uploaded documents) | No (ignored) |
+| `src/Emplyo.Web/App_Data/` | Runtime (uploads, logs, Data Protection keys) | No (ignored) |
 
 ## Naming conventions
 

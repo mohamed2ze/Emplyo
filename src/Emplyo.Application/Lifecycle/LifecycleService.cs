@@ -87,8 +87,13 @@ public class LifecycleService : ILifecycleService
             .OrderBy(t => t.SortOrder).ThenBy(t => t.Id)
             .Select(t => new TaskDto
             {
-                Id = t.Id, Title = t.Title, Description = t.Description, DueDate = t.DueDate,
-                Status = t.Status, CompletedAtUtc = t.CompletedAtUtc, SortOrder = t.SortOrder
+                Id = t.Id,
+                Title = t.Title,
+                Description = t.Description,
+                DueDate = t.DueDate,
+                Status = t.Status,
+                CompletedAtUtc = t.CompletedAtUtc,
+                SortOrder = t.SortOrder
             }).ToListAsync(ct);
 
         return new OnboardingDetailDto
@@ -116,8 +121,12 @@ public class LifecycleService : ILifecycleService
         {
             _db.OnboardingTasks.Add(new OnboardingTask
             {
-                EmployeeId = employeeId, Title = title, Status = TaskItemStatus.Pending,
-                SortOrder = order++, CreatedAtUtc = now, UpdatedAtUtc = now
+                EmployeeId = employeeId,
+                Title = title,
+                Status = TaskItemStatus.Pending,
+                SortOrder = order++,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
             });
         }
         await _db.SaveChangesAsync(ct);
@@ -135,9 +144,13 @@ public class LifecycleService : ILifecycleService
 
         _db.OnboardingTasks.Add(new OnboardingTask
         {
-            EmployeeId = employeeId, Title = dto.Title.Trim(), Description = dto.Description,
-            DueDate = dto.DueDate, SortOrder = dto.SortOrder > 0 ? dto.SortOrder : maxOrder + 1,
-            CreatedAtUtc = now, UpdatedAtUtc = now
+            EmployeeId = employeeId,
+            Title = dto.Title.Trim(),
+            Description = dto.Description,
+            DueDate = dto.DueDate,
+            SortOrder = dto.SortOrder > 0 ? dto.SortOrder : maxOrder + 1,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
         });
         await _db.SaveChangesAsync(ct);
     }
@@ -210,8 +223,13 @@ public class LifecycleService : ILifecycleService
             .OrderBy(t => t.SortOrder).ThenBy(t => t.Id)
             .Select(t => new TaskDto
             {
-                Id = t.Id, Title = t.Title, Description = t.Description, DueDate = t.DueDate,
-                Status = t.Status, CompletedAtUtc = t.CompletedAtUtc, SortOrder = t.SortOrder
+                Id = t.Id,
+                Title = t.Title,
+                Description = t.Description,
+                DueDate = t.DueDate,
+                Status = t.Status,
+                CompletedAtUtc = t.CompletedAtUtc,
+                SortOrder = t.SortOrder
             }).ToListAsync(ct);
 
         return new OffboardingDetailDto
@@ -255,8 +273,11 @@ public class LifecycleService : ILifecycleService
         {
             offboardingCase.Tasks.Add(new OffboardingTask
             {
-                Title = title, Status = TaskItemStatus.Pending, SortOrder = order++,
-                CreatedAtUtc = now, UpdatedAtUtc = now
+                Title = title,
+                Status = TaskItemStatus.Pending,
+                SortOrder = order++,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
             });
         }
 
@@ -265,7 +286,9 @@ public class LifecycleService : ILifecycleService
 
         await _audit.RecordAsync(new AuditEntry
         {
-            Action = "Offboarding.Initiated", TargetType = nameof(OffboardingCase), TargetId = offboardingCase.Id.ToString(),
+            Action = "Offboarding.Initiated",
+            TargetType = nameof(OffboardingCase),
+            TargetId = offboardingCase.Id.ToString(),
             Metadata = $"EmployeeId={employeeId};DepartureDate={dto.DepartureDate}"
         }, ct);
 
@@ -318,7 +341,9 @@ public class LifecycleService : ILifecycleService
 
         await _audit.RecordAsync(new AuditEntry
         {
-            Action = "Offboarding.Completed", TargetType = nameof(OffboardingCase), TargetId = caseId.ToString(),
+            Action = "Offboarding.Completed",
+            TargetType = nameof(OffboardingCase),
+            TargetId = caseId.ToString(),
             Metadata = $"EmployeeId={employee.Id}"
         }, ct);
     }

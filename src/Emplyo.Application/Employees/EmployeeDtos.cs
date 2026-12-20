@@ -145,3 +145,35 @@ public interface IEmployeeService
     Task<bool> EmployeeNumberExistsAsync(string employeeNumber, int? excludeId = null, CancellationToken ct = default);
     Task<bool> WorkEmailExistsAsync(string workEmail, int? excludeId = null, CancellationToken ct = default);
 }
+
+public class EmployeeCsvImportRow
+{
+    public int Line { get; set; }
+    public string EmployeeNumber { get; set; } = string.Empty;
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string WorkEmail { get; set; } = string.Empty;
+    public string? Department { get; set; }
+    public string? Position { get; set; }
+    public string? EmploymentType { get; set; }
+    public DateOnly HireDate { get; set; }
+    public string? Status { get; set; }
+    public string? Error { get; set; }
+}
+
+public class EmployeeCsvImportResultDto
+{
+    public int Created { get; set; }
+    public int SkippedExisting { get; set; }
+    public int Failed { get; set; }
+    public IReadOnlyList<EmployeeCsvImportRow> Rows { get; set; } = Array.Empty<EmployeeCsvImportRow>();
+}
+
+public interface IEmployeeImportService
+{
+    /// <summary>
+    /// Imports employees from CSV text. Existing employee numbers or work emails are
+    /// skipped (never overwritten); malformed rows are reported per line.
+    /// </summary>
+    Task<EmployeeCsvImportResultDto> ImportAsync(string csvText, CancellationToken ct = default);
+}

@@ -8,7 +8,12 @@
     </div>
     <div class="field">
         <label asp-for="DefaultAnnualEntitlement">Default annual entitlement (days)</label>
-        <input asp-for="DefaultAnnualEntitlement" type="number" step="0.5" min="0" max="365" class="form-control" />
+        <input asp-for="DefaultAnnualEntitlement" type="number" step="0.25" min="0" max="365" class="form-control" />
+    </div>
+    <div class="field">
+        <label asp-for="MaxCarryOverDays">Maximum carry-over days</label>
+        <input asp-for="MaxCarryOverDays" type="number" step="0.25" min="0" max="365" class="form-control" />
+        <span class="hint">Unused days above this limit expire at rollover.</span>
     </div>
     <div class="field span-2">
         <label asp-for="Description">Description</label>
@@ -16,5 +21,6 @@
     </div>
     <div class="field"><label class="checkbox"><input asp-for="IsPaid" type="checkbox" /> <span>Paid leave</span></label></div>
     <div class="field"><label class="checkbox"><input asp-for="RequiresApproval" type="checkbox" /> <span>Requires approval</span></label></div>
+    <div class="field"><label class="checkbox"><input asp-for="ProrateFirstYear" type="checkbox" /> <span>Prorate first year for new hires</span></label></div>
     <div class="field"><label class="checkbox"><input asp-for="IsActive" type="checkbox" /> <span>Active</span></label></div>
 </div>

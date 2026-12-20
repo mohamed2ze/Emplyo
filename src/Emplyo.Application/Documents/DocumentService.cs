@@ -3,6 +3,7 @@ using Emplyo.Application.Common.Models;
 using Emplyo.Domain.Entities;
 using Emplyo.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Emplyo.Application.Documents;
 
@@ -41,13 +42,18 @@ public class DocumentService : IDocumentService
     private readonly IFileStorageService _storage;
     private readonly IAuditService _audit;
     private readonly IDateTimeProvider _clock;
+    private readonly IMalwareScanner _scanner;
+    private readonly ILogger<DocumentService> _logger;
 
-    public DocumentService(IApplicationDbContext db, IFileStorageService storage, IAuditService audit, IDateTimeProvider clock)
+    public DocumentService(IApplicationDbContext db, IFileStorageService storage, IAuditService audit,
+        IDateTimeProvider clock, IMalwareScanner scanner, ILogger<DocumentService> logger)
     {
         _db = db;
         _storage = storage;
         _audit = audit;
         _clock = clock;
+        _scanner = scanner;
+        _logger = logger;
     }
 
     public async Task<IReadOnlyList<DocumentListItemDto>> GetForEmployeeAsync(int employeeId, bool includeConfidential, CancellationToken ct = default)
@@ -58,10 +64,17 @@ public class DocumentService : IDocumentService
         return await query.OrderByDescending(d => d.UploadedAtUtc)
             .Select(d => new DocumentListItemDto
             {
-                Id = d.Id, EmployeeId = d.EmployeeId, Title = d.Title, Category = d.Category,
-                OriginalFileName = d.OriginalFileName, ContentType = d.ContentType, SizeBytes = d.SizeBytes,
-                ExpirationDate = d.ExpirationDate, IsConfidential = d.IsConfidential,
-                UploadedByName = d.UploadedByName, UploadedAtUtc = d.UploadedAtUtc,
+                Id = d.Id,
+                EmployeeId = d.EmployeeId,
+                Title = d.Title,
+                Category = d.Category,
+                OriginalFileName = d.OriginalFileName,
+                ContentType = d.ContentType,
+                SizeBytes = d.SizeBytes,
+                ExpirationDate = d.ExpirationDate,
+                IsConfidential = d.IsConfidential,
+                UploadedByName = d.UploadedByName,
+                UploadedAtUtc = d.UploadedAtUtc,
                 EmployeeName = d.Employee.FirstName + " " + d.Employee.LastName
             })
             .ToListAsync(ct);
@@ -73,8 +86,12 @@ public class DocumentService : IDocumentService
             .Where(d => d.Id == id)
             .Select(d => new DocumentDownloadDto
             {
-                Id = d.Id, EmployeeId = d.EmployeeId, StoredFileName = d.StoredFileName,
-                OriginalFileName = d.OriginalFileName, ContentType = d.ContentType, IsConfidential = d.IsConfidential
+                Id = d.Id,
+                EmployeeId = d.EmployeeId,
+                StoredFileName = d.StoredFileName,
+                OriginalFileName = d.OriginalFileName,
+                ContentType = d.ContentType,
+                IsConfidential = d.IsConfidential
             })
             .FirstOrDefaultAsync(ct);
     }
@@ -108,7 +125,40 @@ public class DocumentService : IDocumentService
             ? mappedContentType
             : "application/octet-stream";
 
-        var storedName = await _storage.SaveAsync(request.Content, request.OriginalFileName, ct);
+        // Buffer once so the file can be scanned and then stored without trusting
+        // the client-declared size or requiring a seekable request stream.
+        using var buffer = new MemoryStream();
+        await request.Content.CopyToAsync(buffer, ct);
+        var fileBytes = buffer.ToArray();
+        if (fileBytes.Length == 0)
+            throw new BusinessRuleException("The uploaded file is empty.");
+        if (fileBytes.Length > MaxFileSizeBytes)
+            throw new BusinessRuleException($"File exceeds the maximum allowed size of {MaxFileSizeBytes / (1024 * 1024)} MB.");
+
+        using var scanStream = new MemoryStream(fileBytes, writable: false);
+        MalwareScanResult scan;
+        try
+        {
+            scan = await _scanner.ScanAsync(scanStream, originalFileName, ct);
+        }
+        catch (BusinessRuleException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Malware scanner failed for document upload {FileName}.", originalFileName);
+            throw new BusinessRuleException("The uploaded file could not be scanned for malware. Try again later.");
+        }
+        if (!scan.IsClean)
+        {
+            _logger.LogWarning("Rejected uploaded document {FileName} after malware scan: {Threat}.",
+                originalFileName, scan.ThreatName);
+            throw new BusinessRuleException("The uploaded file was rejected by malware scanning.");
+        }
+
+        using var saveStream = new MemoryStream(fileBytes, writable: false);
+        var storedName = await _storage.SaveAsync(saveStream, request.OriginalFileName, ct);
 
         var document = new EmployeeDocument
         {
@@ -118,7 +168,7 @@ public class DocumentService : IDocumentService
             StoredFileName = storedName,
             OriginalFileName = originalFileName,
             ContentType = contentType,
-            SizeBytes = request.SizeBytes,
+            SizeBytes = fileBytes.Length,
             ExpirationDate = request.ExpirationDate,
             IsConfidential = request.IsConfidential,
             UploadedByUserId = userId,
@@ -126,12 +176,31 @@ public class DocumentService : IDocumentService
             UploadedAtUtc = _clock.UtcNow
         };
 
-        _db.EmployeeDocuments.Add(document);
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            _db.EmployeeDocuments.Add(document);
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            // Never leave an orphaned file behind when persisting metadata fails.
+            try
+            {
+                _storage.Delete(storedName);
+            }
+            catch (Exception cleanupEx)
+            {
+                _logger.LogWarning(cleanupEx, "Failed to clean up stored document {StoredName} after upload failure.", storedName);
+            }
+            _logger.LogError(ex, "Document metadata save failed; cleaned up stored file {StoredName}.", storedName);
+            throw;
+        }
 
         await _audit.RecordAsync(new AuditEntry
         {
-            Action = "Document.Uploaded", TargetType = nameof(EmployeeDocument), TargetId = document.Id.ToString(),
+            Action = "Document.Uploaded",
+            TargetType = nameof(EmployeeDocument),
+            TargetId = document.Id.ToString(),
             Metadata = $"EmployeeId={request.EmployeeId};Category={request.Category}"
         }, ct);
 
@@ -146,11 +215,21 @@ public class DocumentService : IDocumentService
         var storedName = document.StoredFileName;
         _db.EmployeeDocuments.Remove(document);
         await _db.SaveChangesAsync(ct);
-        try { _storage.Delete(storedName); } catch { /* file already removed */ }
+        try
+        {
+            _storage.Delete(storedName);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to remove stored file {StoredName} for deleted document {DocumentId}.",
+                storedName, id);
+        }
 
         await _audit.RecordAsync(new AuditEntry
         {
-            Action = "Document.Deleted", TargetType = nameof(EmployeeDocument), TargetId = id.ToString()
+            Action = "Document.Deleted",
+            TargetType = nameof(EmployeeDocument),
+            TargetId = id.ToString()
         }, ct);
     }
 }

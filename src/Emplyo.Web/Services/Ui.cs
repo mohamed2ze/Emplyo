@@ -230,6 +230,29 @@ public static class Ui
         return string.Concat(parts.Select(p => char.ToUpperInvariant(p[0])));
     }
 
+    /// <summary>
+    /// CSS class for a progress bar width. Widths are exposed as discrete classes
+    /// (never inline styles) so the Content-Security-Policy can forbid inline styles.
+    /// </summary>
+    public static string ProgressClass(int percent)
+    {
+        var clamped = Math.Clamp(percent, 0, 100);
+        return clamped switch
+        {
+            <= 5 => "is-0",
+            <= 10 => "is-10",
+            <= 20 => "is-20",
+            <= 30 => "is-30",
+            <= 40 => "is-40",
+            <= 50 => "is-50",
+            <= 60 => "is-60",
+            <= 70 => "is-70",
+            <= 80 => "is-80",
+            <= 90 => "is-90",
+            _ => "is-100"
+        };
+    }
+
     public static string FileSize(long bytes)
     {
         string[] units = { "B", "KB", "MB", "GB" };

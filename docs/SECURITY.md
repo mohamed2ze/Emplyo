@@ -11,6 +11,12 @@ claim of legal compliance; organizational and legal review is still required.
 - Unique email per account.
 - Login, logout, forgot-password, reset-password, change-password, and an
   access-denied page are implemented.
+- **Multi-factor authentication**: every user can enroll a TOTP authenticator
+  app (`/Account/TwoFactorSetup`) with a generated secret/otpauth URI, confirm
+  enrollment with a code, and receive 10 one-time recovery codes. Sign-in then
+  requires the authenticator or a recovery code. Privileged-role enforcement is
+  opt-in via `Security:RequireMfaForPrivileged` (default `false`): when enabled,
+  Administrators and HR Managers who have not enrolled are redirected to setup.
 - Password reset responses are **neutral** (do not reveal whether an email
   exists); reset tokens are never logged. Invalid, expired, and unknown-account
   reset submissions return the same generic message.
@@ -24,7 +30,9 @@ claim of legal compliance; organizational and legal review is still required.
 - Password reset links are built from the configured `App:PublicBaseUrl`
   (required in non-development environments when email is enabled) instead of the
   request `Host` header, preventing reset-link host-header poisoning. Links
-  require HTTPS outside Development.
+  require HTTPS outside Development. When email is enabled, reset emails are
+  queued in the durable outbox and delivered asynchronously with retries; when
+  disabled they are suppressed.
 - Account activation/deactivation is controlled by administrators; deactivated
   accounts are locked out, and role/activation/employee-link changes invalidate
   existing sessions through the Identity security stamp. Stamps are revalidated
@@ -52,11 +60,13 @@ claim of legal compliance; organizational and legal review is still required.
   loopback/configured `Security:KnownProxies`.
 - **CSRF**: `AutoValidateAntiforgeryTokenAttribute` is applied globally to unsafe
   HTTP methods; all forms emit and validate antiforgery tokens.
-- **Security headers**: `Content-Security-Policy` (same-origin scripts and
-  connections, inline style attributes permitted for the design system, no
-  framing, no objects), `X-Content-Type-Options: nosniff`,
-  `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`,
-  `Cross-Origin-Opener-Policy`, and `Cross-Origin-Resource-Policy`.
+- **Security headers**: strict `Content-Security-Policy` (`default-src 'self'`,
+  `script-src 'self'`, `style-src 'self'` — no inline scripts or style
+  attributes, `connect-src 'self'`, `object-src 'none'`, `frame-ancestors
+  'none'`, `base-uri 'self'`, `form-action 'self'`), `X-Content-Type-Options:
+  nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`,
+  `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, and
+  `X-Permitted-Cross-Domain-Policies: none`.
 - Sensitive responses (`/Account/*`, document downloads, and authenticated
   pages) are sent with `Cache-Control: no-cache, no-store` and `Pragma: no-cache`; authentication and password
   reset pages use `Referrer-Policy: no-referrer` to avoid leaking reset tokens.
@@ -69,7 +79,8 @@ Authorization is enforced server-side. Navigation visibility is never the only
 control.
 
 - **Policies**: `RequireAdministrator`, `RequireHrManager`, `RequireHrOrAdmin`,
-  `RequireAuthenticated`.
+  `RequireAuthenticated`, `RequireMfa` (Administrator/HR Manager plus an
+  MFA-authenticated session claim).
 - **Resource-based checks** for:
   - Employee details and profile photos — staff, the employee themselves, or
     their direct manager only.
@@ -102,13 +113,20 @@ control.
 - Server-generated GUID filenames; client filenames are never trusted. Path
   traversal is prevented by normalizing and confining paths to the storage root.
 - Files are stored **outside** the public web root (`App_Data/documents` by
-  default).
+  default) behind the swappable `IFileStorageService` (`Storage:Provider=Local`
+  is the built-in provider; unsupported provider names fail fast at startup).
 - Seeded demo profile photos are embedded assembly resources served only through
   the authorized `/Employees/Photo/{id}` action; they are not public static files.
   Replacing a profile photo deletes the previously uploaded file.
 - Every download is authorized; no predictable public URLs. Confidential
   documents are staff-only.
-- Malware scanning is **not** implemented and is not claimed.
+- Failed persistence/upload operations clean up the already-stored file. Document
+  deletion removes the stored file after database commit.
+- **Malware scanning**: optional ClamAV `clamd` INSTREAM scanning
+  (`MalwareScanning:Enabled=true`, `Host`, `Port`, `TimeoutSeconds`). When
+  enabled, files failing the scan or the scanner availability check are rejected
+  and not stored. Disabled by default; enable it with a reachable `clamd`
+  service for active scanning. No content disarm/reconstruction is performed.
 
 ## Audit logging
 
@@ -133,32 +151,40 @@ control.
 - Password reset tokens appear only in one-time reset links and are protected by
   `Referrer-Policy: no-referrer` and `Cache-Control: no-cache, no-store`; other sensitive
   data is not placed in URLs.
-- No third-party data transmission occurs; email is optional and configurable.
+- No third-party data transmission occurs; email is optional and configurable
+  and only sent to the configured SMTP server.
 - No GPS/biometric monitoring is implemented.
+- **Retention and data-subject export**: `apply-retention` deletes expired audit
+  logs, notifications, and delivered outbox messages per configured windows;
+  `export-employee --employee-id <id> --out <file>` produces an operator-driven
+  CSV export of one employee's stored data for access requests. Both run only
+  via the explicit maintenance CLI.
 - **GDPR note**: Emplyo provides technical controls (access control, audit,
-  confidentiality) that can support GDPR obligations, but data-retention periods,
-  lawful bases, data-subject rights processes, and records of processing require
-  organizational and legal review. This software does not by itself constitute
-  legal compliance.
+  confidentiality, retention tooling, export tooling) that can support GDPR
+  obligations, but lawful bases, data-subject rights processes, and records of
+  processing require organizational and legal review. This software does not by
+  itself constitute legal compliance.
 
 ## Known limitations and residual risks
 
 These are documented rather than claimed as solved:
 
-- Multi-factor authentication is **not** implemented.
-- Malware scanning and content disarm/reconstruction for uploaded documents are
-  **not** implemented.
+- MFA is opt-in for users and enforcement for privileged roles defaults to off
+  (`Security:RequireMfaForPrivileged=false`); enable it once all privileged
+  accounts can enroll.
+- Malware scanning is optional and disabled by default; when enabled it depends
+  on a reachable ClamAV `clamd` service and uses its signature database. No
+  content disarm/reconstruction is performed.
 - Role revocation is immediate for new requests after the security stamp changes,
   but an already-issued cookie is revalidated at most every 5 minutes
   (configurable).
 - Authentication rate limiting is partitioned by the directly observed client IP.
   Behind a reverse proxy, configure forwarded headers/trusted proxies or apply
   limits at the proxy; otherwise clients may share a partition.
-- The CSP allows inline style attributes (`style-src 'unsafe-inline'`) because the
-  design system uses inline width styles. Scripts are restricted to same-origin.
-- No SAST, DAST, container-image scanning, or SBOM generation is configured in
-  CI; dependency auditing is configured. See
-  [security/SECURITY_AUDIT.md](security/SECURITY_AUDIT.md).
+- The CSP restricts scripts and styles to same-origin (`'self'`); any new feature
+  must use same-origin assets or stylesheet classes rather than inline code/styles.
+- CodeQL and Trivy scans are configured in CI but results depend on a
+  GitHub-hosted run; see [security/SECURITY_AUDIT.md](security/SECURITY_AUDIT.md).
 - TLS termination, SMTP TLS, database transport encryption, database least
   privilege, backups, and secret rotation remain deployment responsibilities.
   See [DEPLOYMENT.md](DEPLOYMENT.md).

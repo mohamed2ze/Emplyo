@@ -203,9 +203,9 @@ public sealed class EmplyoE2EFixture : IAsyncLifetime
                 "No test connection string could be resolved. Set EMPLYO_TEST_CONNECTION or configure " +
                 "ConnectionStrings:DefaultConnection for Emplyo.Web.");
 
-        var builder = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = baseConnection };
+        var builder = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder { ConnectionString = baseConnection };
         if (builder.ContainsKey("Initial Catalog")) builder.Remove("Initial Catalog");
-        builder["Database"] = "Emplyo_E2E";
+        builder.InitialCatalog = "Emplyo_E2E";
         return builder.ConnectionString;
     }
 

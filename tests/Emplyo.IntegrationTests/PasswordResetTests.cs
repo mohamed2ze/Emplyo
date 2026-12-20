@@ -1,6 +1,7 @@
 using System.Net;
 using Emplyo.Application.Common.Interfaces;
 using Emplyo.Infrastructure.Identity;
+using Emplyo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -108,7 +109,7 @@ public class PasswordResetTests
     [Fact]
     public async Task Forgot_password_uses_the_configured_public_base_url_not_the_request_host()
     {
-        var sender = new CapturingEmailSender();
+        var queue = new CapturingEmailQueue();
         using var factory = _factory.WithWebHostBuilder(builder =>
         {
             builder.ConfigureAppConfiguration((_, configuration) =>
@@ -119,8 +120,8 @@ public class PasswordResetTests
                 }));
             builder.ConfigureTestServices(services =>
             {
-                services.RemoveAll<IAppEmailSender>();
-                services.AddSingleton<IAppEmailSender>(sender);
+                services.RemoveAll<IEmailQueue>();
+                services.AddSingleton<IEmailQueue>(queue);
             });
         });
 
@@ -140,20 +141,22 @@ public class PasswordResetTests
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.NotNull(sender.LastHtml);
-        Assert.Contains("https://emplyo.example/Account/ResetPassword", sender.LastHtml);
-        Assert.DoesNotContain("evil.example", sender.LastHtml);
+        Assert.NotNull(queue.LastHtml);
+        Assert.Contains("https://emplyo.example/Account/ResetPassword", queue.LastHtml);
+        Assert.DoesNotContain("evil.example", queue.LastHtml);
     }
 
-    private sealed class CapturingEmailSender : IAppEmailSender
+    private sealed class CapturingEmailQueue : IEmailQueue
     {
-        public bool IsEnabled => true;
         public string? LastHtml { get; private set; }
 
-        public Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken ct = default)
+        public Task EnqueueAsync(string toEmail, string subject, string htmlBody, CancellationToken ct = default)
         {
             LastHtml = htmlBody;
             return Task.CompletedTask;
         }
+
+        public Task<int> ProcessPendingAsync(int maxMessages = 20, CancellationToken ct = default)
+            => Task.FromResult(0);
     }
 }

@@ -1,5 +1,6 @@
 using Emplyo.Application.Common.Interfaces;
 using Emplyo.Application.LeaveManagement;
+using Emplyo.Domain.Enums;
 using Emplyo.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -83,7 +84,9 @@ public class LeaveController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Preview(int? leaveTypeId, DateOnly? startDate, DateOnly? endDate, bool isHalfDay, CancellationToken ct)
+    public async Task<IActionResult> Preview(int? leaveTypeId, DateOnly? startDate, DateOnly? endDate,
+        bool isHalfDay = false, LeaveDayPortion? dayPortion = null, LeaveDaySession? daySession = null,
+        CancellationToken ct = default)
     {
         if (!_currentUser.EmployeeId.HasValue)
             return Json(new { ok = false, error = "No employee record is linked to your account." });
@@ -95,7 +98,9 @@ public class LeaveController : Controller
             LeaveTypeId = leaveTypeId.Value,
             StartDate = startDate.Value,
             EndDate = endDate.Value,
-            IsHalfDay = isHalfDay
+            IsHalfDay = isHalfDay,
+            DayPortion = dayPortion ?? LeaveDayPortion.FullDay,
+            DaySession = daySession ?? LeaveDaySession.None
         }, ct);
         return Json(preview);
     }

@@ -60,9 +60,14 @@ public class AttendanceController : Controller
         {
             await _attendance.ClockInAsync(employeeId.Value, ct);
         }
-        catch (Exception ex) when (ex is BusinessRuleException or ConflictException)
+        catch (BusinessRuleException ex)
         {
             return BadRequest(new { success = false, message = ex.Message });
+        }
+        catch (ConflictException ex)
+        {
+            Response.StatusCode = StatusCodes.Status409Conflict;
+            return Json(new { success = false, message = ex.Message });
         }
         return Ok(await ClockStateAsync(employeeId.Value, "Clocked in.", ct));
     }
@@ -77,9 +82,14 @@ public class AttendanceController : Controller
         {
             await _attendance.ClockOutAsync(employeeId.Value, ct);
         }
-        catch (Exception ex) when (ex is BusinessRuleException or ConflictException)
+        catch (BusinessRuleException ex)
         {
             return BadRequest(new { success = false, message = ex.Message });
+        }
+        catch (ConflictException ex)
+        {
+            Response.StatusCode = StatusCodes.Status409Conflict;
+            return Json(new { success = false, message = ex.Message });
         }
         return Ok(await ClockStateAsync(employeeId.Value, "Clocked out.", ct));
     }

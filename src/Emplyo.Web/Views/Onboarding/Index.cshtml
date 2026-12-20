@@ -24,7 +24,7 @@
                     <td>@(o.PositionTitle ?? "—")</td>
                     <td>@o.HireDate.ToString("dd MMM yyyy")</td>
                     <td class="cell-progress">
-                        <div class="progress mb-1"><span style="width:@o.ProgressPercent%"></span></div>
+                        <div class="progress mb-1"><span class="@Ui.ProgressClass(o.ProgressPercent)"></span></div>
                         <span class="text-muted small">@o.CompletedTasks / @o.TotalTasks tasks (@o.ProgressPercent%)</span>
                     </td>
                     <td>@Html.Raw(Ui.EmploymentStatusBadge(o.EmploymentStatus))</td>

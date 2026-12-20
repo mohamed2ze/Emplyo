@@ -27,10 +27,18 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbCo
     public DbSet<OffboardingTask> OffboardingTasks => Set<OffboardingTask>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+    public DbSet<EmailOutboxMessage> EmailOutboxMessages => Set<EmailOutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        var isSqlServer = Database.IsSqlServer();
+        void ConfigureRowVersion<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> entity, System.Linq.Expressions.Expression<Func<T, byte[]?>> property)
+            where T : class
+        {
+            if (isSqlServer) entity.Property(property).IsRowVersion();
+            else entity.Property(property).IsConcurrencyToken().ValueGeneratedNever();
+        }
 
         var user = builder.Entity<ApplicationUser>();
         user.Property(u => u.DisplayName).HasMaxLength(120);
@@ -84,7 +92,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbCo
             e.HasIndex(x => x.DepartmentId);
             e.HasIndex(x => x.EmploymentStatus);
 
-            e.Property(x => x.RowVersion).IsRowVersion();
+            ConfigureRowVersion(e, x => x.RowVersion);
 
             e.HasOne(x => x.Department)
                 .WithMany(d => d.Employees)
@@ -109,17 +117,19 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbCo
             e.Property(t => t.Name).IsRequired().HasMaxLength(80);
             e.Property(t => t.Description).HasMaxLength(400);
             e.Property(t => t.DefaultAnnualEntitlement).HasPrecision(6, 2);
+            e.Property(t => t.MaxCarryOverDays).HasPrecision(6, 2);
             e.HasIndex(t => t.Name).IsUnique();
         });
 
         builder.Entity<LeaveBalance>(e =>
         {
             e.Property(b => b.Entitlement).HasPrecision(6, 2);
+            e.Property(b => b.CarriedOverDays).HasPrecision(6, 2);
             e.Property(b => b.Used).HasPrecision(6, 2);
             e.HasIndex(b => new { b.EmployeeId, b.LeaveTypeId, b.Year }).IsUnique();
             e.HasOne(b => b.Employee).WithMany(x => x.LeaveBalances).HasForeignKey(b => b.EmployeeId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(b => b.LeaveType).WithMany(t => t.LeaveBalances).HasForeignKey(b => b.LeaveTypeId).OnDelete(DeleteBehavior.Restrict);
-            e.Property(b => b.RowVersion).IsRowVersion();
+            ConfigureRowVersion(e, b => b.RowVersion);
             e.Ignore(b => b.Remaining);
         });
 
@@ -133,7 +143,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbCo
             e.HasIndex(l => l.StartDate);
             e.HasOne(l => l.Employee).WithMany(x => x.LeaveRequests).HasForeignKey(l => l.EmployeeId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(l => l.LeaveType).WithMany(t => t.LeaveRequests).HasForeignKey(l => l.LeaveTypeId).OnDelete(DeleteBehavior.Restrict);
-            e.Property(l => l.RowVersion).IsRowVersion();
+            ConfigureRowVersion(e, l => l.RowVersion);
         });
 
         builder.Entity<AttendanceRecord>(e =>
@@ -142,7 +152,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbCo
             e.HasIndex(a => new { a.EmployeeId, a.WorkDate }).IsUnique();
             e.HasIndex(a => a.WorkDate);
             e.HasOne(a => a.Employee).WithMany(x => x.AttendanceRecords).HasForeignKey(a => a.EmployeeId).OnDelete(DeleteBehavior.Cascade);
-            e.Property(a => a.RowVersion).IsRowVersion();
+            ConfigureRowVersion(e, a => a.RowVersion);
         });
 
         builder.Entity<Holiday>(e =>
@@ -160,6 +170,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbCo
             e.Property(a => a.CreatedByUserId).HasMaxLength(450);
             e.HasIndex(a => a.IsPublished);
             e.HasOne(a => a.Department).WithMany().HasForeignKey(a => a.DepartmentId).OnDelete(DeleteBehavior.SetNull);
+            ConfigureRowVersion(e, a => a.RowVersion);
         });
 
         builder.Entity<Notification>(e =>
@@ -181,7 +192,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbCo
             e.Property(d => d.UploadedByUserId).HasMaxLength(450);
             e.HasIndex(d => d.EmployeeId);
             e.HasOne(d => d.Employee).WithMany(x => x.Documents).HasForeignKey(d => d.EmployeeId).OnDelete(DeleteBehavior.Cascade);
-            e.Property(d => d.RowVersion).IsRowVersion();
+            ConfigureRowVersion(e, d => d.RowVersion);
         });
 
         builder.Entity<OnboardingTask>(e =>
@@ -226,6 +237,16 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbCo
             e.Property(s => s.Value).IsRequired().HasMaxLength(500);
             e.Property(s => s.Description).HasMaxLength(300);
             e.HasIndex(s => s.Key).IsUnique();
+        });
+
+        builder.Entity<EmailOutboxMessage>(e =>
+        {
+            e.Property(m => m.ToEmail).IsRequired().HasMaxLength(320);
+            e.Property(m => m.Subject).IsRequired().HasMaxLength(300);
+            e.Property(m => m.HtmlBody).IsRequired();
+            e.Property(m => m.LastError).HasMaxLength(1000);
+            e.HasIndex(m => new { m.Status, m.NextAttemptAtUtc });
+            ConfigureRowVersion(e, m => m.RowVersion);
         });
     }
 }

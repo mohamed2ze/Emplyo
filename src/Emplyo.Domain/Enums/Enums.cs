@@ -88,3 +88,31 @@ public enum OffboardingStatus
     Completed = 2,
     Cancelled = 3
 }
+
+/// <summary>
+/// Portion of a working day taken as leave. Values are percentages of a day
+/// (100 = full day) so they convert cleanly to decimal day counts.
+/// </summary>
+public enum LeaveDayPortion
+{
+    FullDay = 100,
+    ThreeQuarterDay = 75,
+    HalfDay = 50,
+    QuarterDay = 25
+}
+
+/// <summary>Optional AM/PM session marker for partial-day leave.</summary>
+public enum LeaveDaySession
+{
+    None = 0,
+    Morning = 1,
+    Afternoon = 2
+}
+
+public enum EmailOutboxStatus
+{
+    Pending = 0,
+    Processing = 1,
+    Sent = 2,
+    Failed = 3
+}

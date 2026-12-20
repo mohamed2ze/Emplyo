@@ -1,3 +1,5 @@
+using Emplyo.Application.Common.Models;
+
 namespace Emplyo.Application.Common.Interfaces;
 
 public class AppUserInfo
@@ -26,13 +28,18 @@ public interface IIdentityService
 
     Task<AppUserInfo?> FindByIdAsync(string userId, CancellationToken ct = default);
     Task<IReadOnlyList<AppUserInfo>> SearchUsersAsync(string? query, CancellationToken ct = default);
+    Task<PagedResult<AppUserInfo>> GetPagedAsync(string? search, string? role, int page, int pageSize, CancellationToken ct = default);
     Task<IReadOnlyList<AppUserInfo>> GetUsersInRoleAsync(string role, CancellationToken ct = default);
+    Task<IReadOnlyList<AppUserInfo>> GetActiveUsersInRolesAsync(IEnumerable<string> roles, CancellationToken ct = default);
 
     Task SetRolesAsync(string userId, IReadOnlyCollection<string> roles, CancellationToken ct = default);
     Task<bool> ResetPasswordAsync(string userId, string newPassword, CancellationToken ct = default);
     Task SetActiveAsync(string userId, bool isActive, CancellationToken ct = default);
     Task RefreshSecurityStampAsync(string userId, CancellationToken ct = default);
     Task RecordLoginAsync(string userId, CancellationToken ct = default);
+
+    /// <summary>Number of unused two-factor recovery codes remaining for a user.</summary>
+    Task<int> CountRecoveryCodesAsync(string userId, CancellationToken ct = default);
 }
 
 public interface IAppEmailSender

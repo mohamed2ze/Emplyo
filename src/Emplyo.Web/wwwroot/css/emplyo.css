@@ -484,6 +484,22 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: var(--font
 /* ---------- Progress / misc ---------- */
 .progress { height: 6px; background: var(--color-bg-muted); border-radius: var(--radius-full); overflow: hidden; }
 .progress > span { display: block; height: 100%; background: var(--color-accent-teal); border-radius: var(--radius-full); }
+.progress > .is-0 { width: 0; }
+.progress > .is-10 { width: 10%; }
+.progress > .is-20 { width: 20%; }
+.progress > .is-25 { width: 25%; }
+.progress > .is-30 { width: 30%; }
+.progress > .is-40 { width: 40%; }
+.progress > .is-50 { width: 50%; }
+.progress > .is-60 { width: 60%; }
+.progress > .is-70 { width: 70%; }
+.progress > .is-75 { width: 75%; }
+.progress > .is-80 { width: 80%; }
+.progress > .is-90 { width: 90%; }
+.progress > .is-100 { width: 100%; }
+
+.recovery-codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2); margin-bottom: var(--space-4); }
+.recovery-codes li { background: var(--color-bg-muted); border: 1px solid var(--color-border-default); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-size: var(--font-size-lg); letter-spacing: 0.06em; text-align: center; }
 
 .dl { display: grid; grid-template-columns: 180px 1fr; gap: var(--space-2) var(--space-4); font-size: var(--font-size-md); }
 .dl dt { color: var(--color-text-secondary); font-weight: var(--font-weight-regular); }

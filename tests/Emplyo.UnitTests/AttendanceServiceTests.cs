@@ -233,21 +233,24 @@ public class AttendanceServiceTests
         db.AttendanceRecords.AddRange(
             new Emplyo.Domain.Entities.AttendanceRecord
             {
-                EmployeeId = employee.Id, WorkDate = new DateOnly(2026, 6, 15),
+                EmployeeId = employee.Id,
+                WorkDate = new DateOnly(2026, 6, 15),
                 ClockInUtc = new DateTime(2026, 6, 15, 9, 0, 0, DateTimeKind.Utc),
                 ClockOutUtc = new DateTime(2026, 6, 15, 17, 30, 0, DateTimeKind.Utc),
                 Status = AttendanceStatus.Present
             },
             new Emplyo.Domain.Entities.AttendanceRecord
             {
-                EmployeeId = employee.Id, WorkDate = new DateOnly(2026, 6, 16),
+                EmployeeId = employee.Id,
+                WorkDate = new DateOnly(2026, 6, 16),
                 ClockInUtc = new DateTime(2026, 6, 16, 9, 30, 0, DateTimeKind.Utc),
                 ClockOutUtc = new DateTime(2026, 6, 16, 17, 0, 0, DateTimeKind.Utc),
                 Status = AttendanceStatus.Late
             },
             new Emplyo.Domain.Entities.AttendanceRecord
             {
-                EmployeeId = employee.Id, WorkDate = new DateOnly(2026, 6, 17),
+                EmployeeId = employee.Id,
+                WorkDate = new DateOnly(2026, 6, 17),
                 Status = AttendanceStatus.Absent
             });
         await db.SaveChangesAsync();

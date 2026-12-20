@@ -1,5 +1,7 @@
 using System.Text;
 using Emplyo.Application.Documents;
+using Emplyo.Application.Common.Interfaces;
+using Microsoft.Extensions.Logging.Abstractions;
 using Emplyo.Domain.Entities;
 using Emplyo.Domain.Enums;
 using Emplyo.Domain.Exceptions;
@@ -11,8 +13,10 @@ namespace Emplyo.UnitTests;
 
 public class DocumentServiceTests
 {
-    private static DocumentService Create(AppDbContext db, FakeFileStorage storage, FakeAudit? audit = null)
-        => new(db, storage, audit ?? new FakeAudit(), new FakeClock());
+    private static DocumentService Create(AppDbContext db, FakeFileStorage storage, FakeAudit? audit = null,
+        FakeScanner? scanner = null)
+        => new(db, storage, audit ?? new FakeAudit(), new FakeClock(), scanner ?? new FakeScanner(),
+            NullLogger<DocumentService>.Instance);
 
     private static DocumentUploadRequest ValidRequest(int employeeId, string fileName = "contract.pdf", string contentType = "application/pdf")
         => new()

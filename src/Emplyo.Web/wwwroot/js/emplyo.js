@@ -699,6 +699,26 @@
         var startInput = form.querySelector('[name="StartDate"]');
         var endInput = form.querySelector('[name="EndDate"]');
         var halfInput = form.querySelector('[name="IsHalfDay"]');
+        var portionInput = form.querySelector('[name="DayPortion"]');
+        var sessionInput = form.querySelector('[name="DaySession"]');
+
+        function chosenPortion() {
+            if (portionInput) return portionInput.value || "FullDay";
+            return halfInput && halfInput.checked ? "HalfDay" : "FullDay";
+        }
+
+        function isPartialDay() {
+            return chosenPortion() !== "FullDay" || !!(halfInput && halfInput.checked);
+        }
+
+        function portionLabel(portion) {
+            switch (portion) {
+                case "ThreeQuarterDay": return "three-quarter day";
+                case "HalfDay": return "half day";
+                case "QuarterDay": return "quarter day";
+                default: return "";
+            }
+        }
 
         var minDate = form.getAttribute("data-min-date");
         if (minDate && startInput && !startInput.min) startInput.min = minDate;
@@ -706,7 +726,7 @@
         function updateDateBounds() {
             if (!startInput || !endInput) return;
             if (startInput.value) endInput.min = startInput.value;
-            if (halfInput && halfInput.checked && startInput.value) endInput.value = startInput.value;
+            if (isPartialDay() && startInput.value) endInput.value = startInput.value;
         }
 
         function setPreview(kind, content) {
@@ -747,7 +767,8 @@
                 leaveTypeId: typeInput.value,
                 startDate: startInput.value,
                 endDate: endInput.value,
-                isHalfDay: halfInput && halfInput.checked ? "true" : "false"
+                dayPortion: chosenPortion(),
+                daySession: sessionInput ? sessionInput.value || "None" : "None"
             });
 
             fetch(baseUrl() + "Leave/Preview?" + params.toString(), {
@@ -761,8 +782,10 @@
                     setPreview("error", [textEl("span", "", data.error || "These dates cannot be requested.")]);
                     return;
                 }
+                var portionText = portionLabel(data.dayPortion);
+                var sessionText = data.daySession && data.daySession !== "None" ? " · " + data.daySession.toLowerCase() : "";
                 var nodes = [
-                    textEl("div", "small text-muted", data.leaveTypeName + (data.isHalfDay ? " · half day" : "")),
+                    textEl("div", "small text-muted", data.leaveTypeName + (portionText ? " · " + portionText : "") + sessionText),
                     textEl("div", "leave-preview__value", data.totalDays + " working day" + (data.totalDays === 1 ? "" : "s"))
                 ];
                 if (data.balanceWarning) {
@@ -784,10 +807,10 @@
             timer = window.setTimeout(requestPreview, 250);
         }
 
-        [typeInput, startInput, endInput, halfInput].forEach(function (el) {
+        [typeInput, startInput, endInput, portionInput, sessionInput, halfInput].forEach(function (el) {
             if (!el) return;
             el.addEventListener("change", function () {
-                if (el === startInput || el === halfInput) updateDateBounds();
+                if (el === startInput || el === halfInput || el === portionInput) updateDateBounds();
                 schedule();
             });
         });
@@ -798,6 +821,10 @@
             });
             endInput.addEventListener("input", schedule);
         }
+        if (portionInput) {
+            // Keep legacy checkbox and new select loosely in sync when both exist.
+            portionInput.addEventListener("change", updateDateBounds);
+        }
         if (halfInput) {
             halfInput.addEventListener("change", function () {
                 if (halfInput.checked && startInput && endInput && startInput.value) endInput.value = startInput.value;
@@ -805,6 +832,43 @@
         }
         if (form.getAttribute("data-initial-preview") === "true") requestPreview();
         else showNeutral("Select a leave type and dates to see the working-day count.");
+    }
+
+    /* ---------- Realtime notifications (SignalR) ---------- */
+    function initRealtimeNotifications() {
+        var meta = document.querySelector('meta[name="notifications-hub"]');
+        if (!meta || !window.signalR || typeof window.signalR.HubConnectionBuilder !== "function") return;
+
+        var connection = new window.signalR.HubConnectionBuilder()
+            .withUrl(meta.getAttribute("content"))
+            .withAutomaticReconnect()
+            .build();
+
+        connection.on("notification", function (payload) {
+            if (!payload) return;
+            showToast(payload.title ? payload.title + (payload.message ? " — " + payload.message : "") : payload.message, "success");
+
+            var bell = document.querySelector("[data-notification-bell]");
+            if (!bell) return;
+            var count = bell.querySelector(".topbar__count");
+            var current = count ? parseInt(count.textContent.replace("+", ""), 10) || 0 : 0;
+            var next = current + 1;
+            if (!count) {
+                count = document.createElement("span");
+                count.className = "topbar__count";
+                count.setAttribute("aria-hidden", "true");
+                bell.appendChild(count);
+            }
+            count.textContent = next > 99 ? "99+" : String(next);
+            bell.setAttribute("aria-label", "Notifications, " + next + " unread");
+        });
+
+        connection.start().then(function () {
+            window.Emplyo = window.Emplyo || {};
+            window.Emplyo.realtimeConnected = true;
+        }).catch(function () {
+            // Realtime is an enhancement; the page still works with full reloads.
+        });
     }
 
     /* ---------- Notifications ---------- */
@@ -1074,27 +1138,29 @@
                     wrap.removeAttribute("aria-label");
                     return;
                 }
-                var scrollable = wrap.scrollWidth > wrap.clientWidth + 1;
-                if (scrollable) {
-                    wrap.setAttribute("tabindex", "0");
-                    wrap.setAttribute("role", "region");
-                    if (!wrap.getAttribute("aria-label")) {
-                        var heading = wrap.closest(".card") && wrap.closest(".card").querySelector("h3, h2");
-                        wrap.setAttribute("aria-label", (heading ? heading.textContent.trim() : "Data table") + " (scroll horizontally)");
-                    }
-                } else {
-                    wrap.removeAttribute("tabindex");
-                    wrap.removeAttribute("role");
-                    wrap.removeAttribute("aria-label");
+                // Keep every desktop table wrapper keyboard-focusable: whether a
+                // table overflows depends on font metrics and container width, and
+                // axe/layout can change after DOMContentLoaded. A focusable region
+                // is always safe and lets keyboard users scroll wide tables.
+                wrap.setAttribute("tabindex", "0");
+                wrap.setAttribute("role", "region");
+                if (!wrap.getAttribute("aria-label")) {
+                    var heading = wrap.closest(".card") && wrap.closest(".card").querySelector("h3, h2");
+                    wrap.setAttribute("aria-label", (heading ? heading.textContent.trim() : "Data table") + " (scroll horizontally if needed)");
                 }
             });
         }
         sync();
+        window.addEventListener("load", sync);
         window.addEventListener("resize", function () {
             window.clearTimeout(initTableWraps._timer);
             initTableWraps._timer = window.setTimeout(sync, 150);
         });
         if (stackedViewport.addEventListener) stackedViewport.addEventListener("change", sync);
+        if (typeof ResizeObserver === "function") {
+            var observer = new ResizeObserver(sync);
+            document.querySelectorAll(".table-wrap").forEach(function (wrap) { observer.observe(wrap); });
+        }
     }
 
     ready(function () {
@@ -1107,6 +1173,7 @@
         initPasswordFields();
         initLeavePreview();
         initNotifications();
+        initRealtimeNotifications();
         initGlobalSearch();
         initTableWraps();
 
