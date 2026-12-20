@@ -12,7 +12,7 @@ RUN dotnet restore src/Emplyo.Web/Emplyo.Web.csproj
 COPY . .
 RUN dotnet publish src/Emplyo.Web/Emplyo.Web.csproj -c Release -o /app/publish --no-restore /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 
 # curl is used only by the HEALTHCHECK below; the base image ships without it.
 RUN apt-get update \
