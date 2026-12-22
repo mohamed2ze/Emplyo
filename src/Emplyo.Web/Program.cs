@@ -247,6 +247,10 @@ builder.Services.AddHostedService<AnnouncementEmailProcessor>();
 
 var app = builder.Build();
 
+// In Development, make `dotnet run` start an existing local SQL Server container
+// when needed, matching the scripts/dev.sh convenience wrapper.
+await DevelopmentSqlServerBootstrapper.EnsureStartedAsync(app);
+
 // Non-web maintenance commands (migrations, administrator provisioning, dev seed).
 var cliExitCode = await CliCommands.TryRunAsync(app, args);
 if (cliExitCode.HasValue)

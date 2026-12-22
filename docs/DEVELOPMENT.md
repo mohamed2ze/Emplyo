@@ -44,7 +44,7 @@ EMPLYO_DEV_PASSWORD="Emplyo!Dev2026" dotnet run --project src/Emplyo.Web -- seed
 | Task | Command |
 | --- | --- |
 | Build | `dotnet build` |
-| Run | `./scripts/dev.sh` (ensures the `mssql` container is up first) or `dotnet run --project src/Emplyo.Web` |
+| Run | `./scripts/dev.sh` (ensures the `mssql` container before building) or `dotnet run --project src/Emplyo.Web` (Development startup also ensures it when needed) |
 | Apply migrations | `dotnet run --project src/Emplyo.Web -- migrate` |
 | Add migration | `dotnet ef migrations add <Name> --project src/Emplyo.Infrastructure --startup-project src/Emplyo.Web --output-dir Persistence/Migrations` |
 | Unit tests | `dotnet test tests/Emplyo.UnitTests` |
@@ -70,10 +70,14 @@ EMPLYO_DEV_PASSWORD="Emplyo!Dev2026" dotnet run --project src/Emplyo.Web -- seed
 `scripts/dev.sh` is a thin wrapper: it starts the SQL Server container if it is
 stopped, waits until the engine is ready to accept logins, and then executes
 `dotnet run --project src/Emplyo.Web -- "$@"`. Any arguments are forwarded, so
-`./scripts/dev.sh migrate` runs a maintenance command. Override the container
-name or port with `EMPLYO_SQL_CONTAINER` / `EMPLYO_SQL_PORT`, or set
-`EMPLYO_SKIP_DB_CHECK=1` when your SQL Server is not managed by Docker. The
-VS Code launch configuration runs it automatically before starting the debugger.
+`./scripts/dev.sh migrate` runs a maintenance command. In Development, the
+application itself runs the same `scripts/dev.sh --ensure-db` helper at startup
+when its configured local SQL Server port is closed, so a plain
+`dotnet run --project src/Emplyo.Web` also starts an existing `mssql` container.
+Override the container name or port with `EMPLYO_SQL_CONTAINER` /
+`EMPLYO_SQL_PORT`, or set `EMPLYO_SKIP_DB_CHECK=1` when your SQL Server is not
+managed by Docker or is remote. The VS Code launch configuration runs the helper
+automatically before starting the debugger.
 
 ## Maintenance commands
 

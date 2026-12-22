@@ -312,13 +312,18 @@ To choose a URL explicitly:
 ASPNETCORE_URLS=http://localhost:5076 dotnet run --project src/Emplyo.Web
 ```
 
-If SQL Server runs as a local Docker container (the documented setup), the dev
-helper starts it when needed and waits until it accepts connections:
+If SQL Server runs as a local Docker container (the documented setup), the
+development host starts the existing `mssql` container automatically when the
+configured local SQL Server port is closed:
 
 ```bash
-./scripts/dev.sh                 # ensure DB, then run the web app
-./scripts/dev.sh migrate         # ensure DB, then run a maintenance command
+dotnet run --project src/Emplyo.Web   # Development startup ensures the container if needed
+./scripts/dev.sh                      # runs the same check before building
+./scripts/dev.sh migrate              # ensure DB, then run a maintenance command
 ```
+
+Set `EMPLYO_SKIP_DB_CHECK=1` when using a SQL Server outside Docker (for example,
+a remote server or a manually managed local instance) to disable the helper.
 
 Health checks:
 - `GET /health/live` — process-only liveness (no dependency checks).
